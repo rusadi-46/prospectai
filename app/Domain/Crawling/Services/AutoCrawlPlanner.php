@@ -29,13 +29,24 @@ class AutoCrawlPlanner
         return max(0, min($perRun, $perDay - $usedToday, $eligible));
     }
 
+    /**
+     * Two sources, one per setting: 'unaudited' = sites never audited; 'stale' = sites already audited whose last audit is
+     * older than recrawl_days (a refresh, so changes like a new CMS or lost SSL show up). Both are best-score first.
+     */
     private function eligibleQuery(int $minScore)
     {
-        return Lead::query()
-            ->whereNotNull('website_url')->whereNull('last_crawled_at')
+        $s = $this->settings->all();
+        $q = Lead::query()
+            ->whereNotNull('website_url')
             ->whereNotIn('status', ['won', 'lost'])
-            ->where('lead_score', '>=', $minScore)
-            ->orderByDesc('lead_score')->orderBy('id');
+            ->where('lead_score', '>=', $minScore);
+        if ($s['source'] === 'stale') {
+            $q->where('last_crawled_at', '<=', now()->subDays(max(1, (int) $s['recrawl_days'])))->orderBy('last_crawled_at');
+
+            return $q->orderByDesc('lead_score')->orderBy('id');
+        }
+
+        return $q->whereNull('last_crawled_at')->orderByDesc('lead_score')->orderBy('id');
     }
 
     /**

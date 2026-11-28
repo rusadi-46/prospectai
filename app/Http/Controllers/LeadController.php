@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\AI\Services\BusinessAnalysisManager;
 use App\Domain\Crawling\Services\AutoCrawlPlanner;
 use App\Domain\CRM\Models\CrmActivity;
 use App\Domain\Leads\Models\Lead;
 use App\Domain\Leads\Services\ProspectFitScorer;
+use App\Domain\Proposals\Models\Proposal;
+use App\Domain\Proposals\Services\ProposalTemplateBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,6 +57,45 @@ class LeadController extends Controller
         return redirect()->route('leads.show', $lead)->with('success', 'Lead ditambahkan.');
     }
 
+    public function update(Request $request, Lead $lead, ProspectFitScorer $scorer)
+    {
+        $data = $request->validate([
+            'business_name' => 'required|string|max:255', 'website_url' => 'nullable|url|max:2048',
+            'category' => 'nullable|string|max:120', 'email' => 'nullable|email|max:255',
+            'phone' => 'nullable|string|max:60', 'city' => 'nullable|string|max:120',
+            'country' => 'nullable|string|max:120', 'address' => 'nullable|string|max:1000',
+            'crawl_engine' => 'nullable|in:'.implode(',', config('prospectai.crawler.engines')),
+        ]);
+        $engine = $data['crawl_engine'] ?? null;
+        unset($data['crawl_engine']);
+        $data['domain'] = ! empty($data['website_url']) ? strtolower(preg_replace('/^www\./', '', (string) parse_url($data['website_url'], PHP_URL_HOST))) : null;
+        if ($data['domain'] && Lead::where('domain', $data['domain'])->whereKeyNot($lead->id)->exists()) {
+            return back()->withErrors(['website_url' => 'Website ini sudah dipakai lead lain.']);
+        }
+        if ($engine) {
+            $meta = $lead->source_metadata ?? [];
+            $meta['crawl_engine'] = $engine;
+            $data['source_metadata'] = $meta;
+        }
+        $websiteChanged = ($data['website_url'] ?? null) !== $lead->website_url;
+        $lead->update($data + ($websiteChanged ? ['last_crawled_at' => null] : []));
+        CrmActivity::create(['lead_id' => $lead->id, 'user_id' => $request->user()->id, 'type' => 'updated', 'title' => 'Data lead diubah', 'occurred_at' => now()]);
+        $scorer->score($lead->fresh());
+
+        return back()->with('success', 'Lead diperbarui.');
+    }
+
+    /** Soft delete: the row stays in the database and can be restored; it disappears from every list. */
+    public function destroy(Lead $lead)
+    {
+        if ($lead->proposals()->whereIn('status', ['sent', 'accepted'])->exists()) {
+            return back()->with('error', 'Lead ini punya proposal yang sudah terkirim/diterima, jadi tidak bisa dihapus.');
+        }
+        $lead->delete();
+
+        return redirect()->route('leads.index')->with('success', 'Lead dihapus.');
+    }
+
     public function show(Lead $lead)
     {
         $lead->load(['contacts', 'audits.findings', 'proposals', 'activities' => fn ($q) => $q->latest('occurred_at')->limit(20)]);
@@ -62,6 +104,15 @@ class LeadController extends Controller
             'lead' => $lead,
             'recommendations' => DB::table('opportunity_recommendations')->where('lead_id', $lead->id)->where('status', 'suggested')->orderByDesc('opportunity_score')->limit(6)->get(['id', 'title', 'reason', 'priority', 'opportunity_score', 'service_key']),
             'statuses' => self::STATUSES,
+            // So the "Buat proposal" button can say up front whether Claude writes the letter or the template is used.
+            'proposalAi' => app(BusinessAnalysisManager::class)->readiness(),
+            // WhatsApp opener: the two main problems in plain Indonesian (same wording as the proposal) + the online proposal link.
+            'outreach' => [
+                'problems' => $lead->website_url && $lead->audits->isNotEmpty()
+                    ? array_column(array_slice(app(ProposalTemplateBuilder::class)->build($lead, 'id')['content']['problems'] ?? [], 0, 2), 'title')
+                    : [],
+                'proposal_url' => Proposal::where('lead_id', $lead->id)->whereNotNull('share_token')->latest('id')->first()?->shareUrl(),
+            ],
         ]);
     }
 
@@ -96,6 +147,6 @@ class LeadController extends Controller
     {
         $scorer->score($lead);
 
-        return back()->with('success','Skor diperbarui.');
+        return back()->with('success', 'Skor diperbarui.');
     }
 }

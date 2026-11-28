@@ -34,7 +34,8 @@ class AiGateTest extends TestCase
     {
         $d = (new AiSettings)->defaults();
         $this->assertFalse($d['enabled']);
-        $this->assertGreaterThan(0, $d['monthly_token_cap']);
+        $this->assertGreaterThan(0, $d['five_hour_token_cap']);
+        $this->assertGreaterThanOrEqual($d['five_hour_token_cap'], $d['weekly_token_cap']);
         $this->assertLessThanOrEqual(1000, $d['max_output_tokens']);
     }
 }

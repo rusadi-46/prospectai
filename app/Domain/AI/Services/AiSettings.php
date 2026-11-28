@@ -14,7 +14,8 @@ class AiSettings
     {
         return [
             'enabled' => false,            // OFF by default: no AI request can leave the app until you switch it on
-            'monthly_token_cap' => 100000, // input + output tokens per calendar month (UTC)
+            'five_hour_token_cap' => 100000, // input + output tokens per 5-hour window
+            'weekly_token_cap' => 500000,    // input + output tokens per 7-day window
             'max_output_tokens' => 900,
             'max_input_chars' => 6000,
             'cache_days' => 30,

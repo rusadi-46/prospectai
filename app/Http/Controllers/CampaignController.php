@@ -244,6 +244,23 @@ class CampaignController extends Controller
         return back()->with('success', 'Campaign activated. Messages still require individual approval.');
     }
 
+    /** Only a campaign that never sent anything can be removed; its unsent drafts go with it. */
+    public function destroy(Request $request, SalesWorkspace $workspace, EmailCampaign $campaign)
+    {
+        $this->assertWorkspace($campaign, $workspace, $request);
+        $sent = OutreachMessage::where('campaign_id', $campaign->id)->whereIn('status', ['sent', 'sending'])->exists();
+        if ($sent || ! in_array($campaign->status, ['draft', 'paused'], true)) {
+            return back()->with('error', 'Hanya kampanye draf/dijeda yang belum mengirim email yang bisa dihapus.');
+        }
+        DB::transaction(function () use ($campaign) {
+            // FK would orphan these as standalone emails; they belong to this campaign, so remove them with it.
+            OutreachMessage::where('campaign_id', $campaign->id)->delete();
+            $campaign->delete();
+        });
+
+        return redirect()->route('campaigns.index')->with('success', 'Kampanye dihapus.');
+    }
+
     private function assertWorkspace(EmailCampaign $campaign, SalesWorkspace $workspace, Request $request): void
     {
         abort_unless($campaign->workspace_key === $workspace->key($request), 404);

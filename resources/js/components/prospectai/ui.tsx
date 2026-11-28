@@ -15,7 +15,7 @@ export function Page({
     return (
         <div
             className={cn(
-                'mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:p-6 lg:p-8',
+                'mx-auto flex w-full max-w-[120rem] flex-col gap-8 px-5 py-8 md:px-8 lg:px-10 lg:py-10 2xl:px-14',
                 className,
             )}
         >
@@ -28,19 +28,22 @@ export function PageHeader({
     title,
     description,
     actions,
+    eyebrow,
 }: {
     title: string;
     description?: ReactNode;
     actions?: ReactNode;
+    eyebrow?: string;
 }) {
     return (
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <header className="flex flex-col gap-5 border-b border-border/70 pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-                <h1 className="truncate text-2xl font-semibold tracking-tight md:text-[1.75rem]">
+                {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
+                <h1 className="font-display text-[2rem] leading-[1.1] md:text-[2.4rem]">
                     {title}
                 </h1>
                 {description && (
-                    <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                    <p className="mt-3 max-w-xl text-[0.95rem] leading-relaxed text-muted-foreground">
                         {description}
                     </p>
                 )}
@@ -68,18 +71,31 @@ export function Card({
     return (
         <section
             className={cn(
-                'rounded-2xl border bg-card text-card-foreground shadow-[0_1px_2px_rgb(15_23_42/0.04)]',
+                'rounded-xl border border-border/80 bg-card text-card-foreground shadow-[0_1px_0_rgb(0_0_0/0.02),0_12px_32px_-18px_rgb(30_41_59/0.18)]',
                 className,
             )}
         >
             {(title || action) && (
-                <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-                    {title && <h2 className="text-sm font-semibold tracking-tight">{title}</h2>}
+                <div className="flex items-baseline justify-between gap-2 px-5 pt-4 pb-1">
+                    {title && (
+                        <h2 className="text-[1.05rem] leading-tight font-semibold tracking-tight">
+                            {title}
+                        </h2>
+                    )}
                     {action}
                 </div>
             )}
-            <div className="p-4">{children}</div>
+            <div className="p-5">{children}</div>
         </section>
+    );
+}
+
+/** One continuous strip of key figures separated by hairlines, instead of a row of identical boxes. */
+export function StatStrip({ children }: { children: ReactNode }) {
+    return (
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border/80 bg-card lg:grid-cols-4 [&>*]:border-border/70 [&>*:nth-child(n+3)]:border-t lg:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(even)]:border-l lg:[&>*:not(:first-child)]:border-l">
+            {children}
+        </div>
     );
 }
 
@@ -95,16 +111,16 @@ export function Stat({
     icon?: LucideIcon;
 }) {
     return (
-        <div className="rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-shadow hover:shadow-md">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <div className="p-5">
+            <div className="eyebrow flex items-center justify-between">
                 <span>{label}</span>
-                {Icon && <Icon className="size-4" />}
+                {Icon && <Icon className="size-3.5 opacity-70" />}
             </div>
-            <div className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">
+            <div className="font-display mt-3 text-[2.1rem] leading-none tabular-nums">
                 {value}
             </div>
             {hint && (
-                <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+                <div className="mt-2 text-xs text-muted-foreground">{hint}</div>
             )}
         </div>
     );

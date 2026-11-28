@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { useState, type FormEvent } from "react";
+import { Head, Link, router } from "@inertiajs/react";
 
 type Snapshot = {
     id: number;
@@ -41,8 +41,8 @@ export default function Competitors({
     benchmark,
     insights,
 }: Props) {
-    const [name, setName] = useState('');
-    const [url, setUrl] = useState('');
+    const [name, setName] = useState("");
+    const [url, setUrl] = useState("");
     const [busy, setBusy] = useState(false);
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -51,8 +51,8 @@ export default function Competitors({
             { name, website_url: url },
             {
                 onSuccess: () => {
-                    setName('');
-                    setUrl('');
+                    setName("");
+                    setUrl("");
                 },
             },
         );
@@ -69,16 +69,16 @@ export default function Competitors({
     return (
         <>
             <Head title={`Competitor Intelligence — ${lead.business_name}`} />
-            <main className="mx-auto max-w-7xl space-y-6 p-6">
+            <main className="mx-auto max-w-[120rem] space-y-6 p-6 2xl:px-14">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <Link
-                            href={'/intelligence'}
+                            href={`/leads/${lead.id}`}
                             className="text-sm text-primary"
                         >
-                            ← Intelligence
+                            ← {lead.business_name}
                         </Link>
-                        <h1 className="mt-2 text-2xl font-semibold">
+                        <h1 className="mt-2 font-display text-[2rem] leading-[1.1] md:text-[2.4rem]">
                             Competitor intelligence
                         </h1>
                         <p className="text-sm text-muted-foreground">
@@ -90,7 +90,7 @@ export default function Competitors({
                         disabled={busy || competitors.length === 0}
                         className="rounded-lg bg-primary font-medium shadow-xs transition-colors hover:bg-primary/90 px-4 py-2 text-primary-foreground disabled:opacity-50"
                     >
-                        {busy ? 'Queuing…' : 'Run benchmark & AI analysis'}
+                        {busy ? "Queuing…" : "Run benchmark & AI analysis"}
                     </button>
                 </div>
                 <section className="grid gap-4 sm:grid-cols-3">
@@ -105,7 +105,7 @@ export default function Competitors({
                     <Metric
                         label="Average heuristic SEO"
                         value={
-                            benchmark.average_competitor_seo_heuristic ?? '—'
+                            benchmark.average_competitor_seo_heuristic ?? "—"
                         }
                     />
                 </section>
@@ -174,15 +174,15 @@ export default function Competitors({
                                                 {s?.captured_at
                                                     ? `Scanned ${new Date(s.captured_at).toLocaleString()}`
                                                     : c.last_error ||
-                                                      'Not scanned yet'}
+                                                      "Not scanned yet"}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <span className="rounded-full bg-muted px-3 py-1 text-sm">
-                                                {s?.seo_score ?? '—'} / 100
+                                                {s?.seo_score ?? "—"} / 100
                                             </span>
                                             <span className="text-xs text-muted-foreground">
-                                                {s?.status ?? 'pending'}
+                                                {s?.status ?? "pending"}
                                             </span>
                                             <button
                                                 onClick={() =>
@@ -232,10 +232,10 @@ export default function Competitors({
                         ) : (
                             <>
                                 <div className="mb-2 text-xs text-muted-foreground">
-                                    {latest.provider ?? 'AI'} · {latest.status}{' '}
-                                    · Confidence {latest.confidence ?? '—'}%
+                                    {latest.provider ?? "AI"} · {latest.status}{" "}
+                                    · Confidence {latest.confidence ?? "—"}%
                                 </div>
-                                {latest.status === 'failed' ? (
+                                {latest.status === "failed" ? (
                                     <p className="text-sm text-destructive">
                                         {latest.error_message}
                                     </p>
@@ -244,7 +244,7 @@ export default function Competitors({
                                         <p className="text-sm">
                                             {latest.ai_analysis
                                                 ?.executive_summary ??
-                                                'Analysis is being prepared.'}
+                                                "Analysis is being prepared."}
                                         </p>
                                         <h3 className="mt-4 font-medium">
                                             Prioritized actions
@@ -255,7 +255,7 @@ export default function Competitors({
                                                 .map((item: any, i: number) => (
                                                     <li key={i}>
                                                         {typeof item ===
-                                                        'string'
+                                                        "string"
                                                             ? item
                                                             : (item.title ??
                                                               item.action ??
@@ -287,7 +287,9 @@ function Metric({ label, value }: { label: string; value: string | number }) {
     return (
         <div className="rounded-2xl border bg-card p-4">
             <div className="text-sm text-muted-foreground">{label}</div>
-            <div className="mt-1 text-2xl font-semibold">{value}</div>
+            <div className="mt-1 font-display text-[2rem] leading-none">
+                {value}
+            </div>
         </div>
     );
 }

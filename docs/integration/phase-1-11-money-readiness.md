@@ -44,7 +44,7 @@ Lihat `phase-1-11-runbook.md`. Urutan cepat: isi `PROSPECTAI_GOOGLE_PLACES_KEY`,
 
 - **Satu titik kendali** (`AiGate`, middleware HTTP global): semua panggilan ke `/v1/messages` (Claude) dan `/chat/completions` (OpenAI-compatible, termasuk OpenCode) melewatinya. Dicek: 6 titik panggilan AI di kode memakai salah satu endpoint itu.
 - **AI mati secara bawaan.** Tidak ada permintaan ke penyedia AI sebelum Anda mengaktifkannya di Integrasi. Saat mati atau batas tercapai, proposal dibuat dari hasil audit (gratis).
-- **Batas token bulanan** (bawaan 100.000, input + output), dihitung dari angka pemakaian yang dilaporkan penyedia. Tercapai = permintaan tidak dikirim.
+- **Batas token per 5 jam dan mingguan** (bawaan 100.000 dan 500.000, input + output), dihitung dari angka pemakaian yang dilaporkan penyedia. Tercapai = permintaan tidak dikirim.
 - **Cache:** analisis dengan input yang sama (penyedia + model + konteks ringkas) dipakai ulang selama 30 hari, termasuk saat AI mati.
 - **Input dipangkas:** hanya 8 temuan terpenting, teks panjang dipotong, bukti mentah dibuang, batas karakter konteks. **Output dibatasi** (bawaan 900 token) di dua analyzer proposal; Phase 5-7 sudah memakai batas dari config-nya sendiri.
 - Analisis kompetitor berbasis AI sekarang mati secara bawaan.

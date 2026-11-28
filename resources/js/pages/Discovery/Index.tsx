@@ -1,7 +1,18 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { CircleAlert, Globe, Search, Sparkles } from 'lucide-react';
-import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { Select2 } from "@/components/select2";
+import { Head, Link, router, useForm } from "@inertiajs/react";
+import {
+    ArrowRight,
+    Bot,
+    CircleAlert,
+    CircleCheck,
+    Link2,
+    Loader2,
+    MapPin,
+    Search,
+    Sparkles,
+} from "lucide-react";
+import { useEffect } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
     Card,
     Page,
@@ -9,10 +20,22 @@ import {
     ScoreBadge,
     btn,
     field,
-} from '@/components/prospectai/ui';
-import { cn } from '@/lib/utils';
+} from "@/components/prospectai/ui";
+import {
+    AiWindowMeters,
+    type AiWindow,
+} from "@/components/prospectai/ai-windows";
+import { cn } from "@/lib/utils";
 
-type Mode = 'places' | 'crawl' | 'both';
+type Mode = "auto" | "crawl" | "places";
+type ClaudeRun = {
+    status: "running" | "done" | "empty" | "failed";
+    query: string;
+    message?: string;
+    created?: number;
+    started_at?: string;
+    finished_at?: string;
+} | null;
 type Usage = {
     period: string;
     used: number;
@@ -28,13 +51,15 @@ type Settings = {
     allow_over_free: boolean;
     max_extra_spend_usd: number;
     max_pages: number;
-    storage: 'safe' | 'full';
+    storage: "safe" | "full";
 };
 type AutoSettings = {
     auto_enabled: boolean;
     per_run: number;
     per_day: number;
     min_score: number;
+    source: "unaudited" | "stale";
+    recrawl_days: number;
 };
 type Auto = {
     settings: AutoSettings;
@@ -51,7 +76,23 @@ type Auto = {
         score_band: string;
     }[];
 };
+type Ai = {
+    provider: string;
+    transport: "cli" | "api";
+    model: string;
+    profile: string | null;
+    available: boolean;
+    enabled: boolean;
+    remaining: number;
+    windows: AiWindow[];
+    blocked_reason: string | null;
+    est_tokens_per_lead: number;
+    max_per_search: number;
+};
 type Props = {
+    ai: Ai;
+    claudeRun: ClaudeRun;
+    claudeSearch: { max_results: number; est_tokens: number };
     configured: boolean;
     usage: Usage;
     settings: Settings;
@@ -62,31 +103,73 @@ type Props = {
 };
 
 const EXAMPLES = [
-    'klinik gigi di Bandung',
-    'restoran di Surabaya',
-    'toko furniture Jakarta Selatan',
-    'bengkel mobil di Medan',
+    "klinik gigi",
+    "restoran",
+    "toko furniture",
+    "bengkel mobil",
+    "salon kecantikan",
 ];
-const MODES: { value: Mode; title: string; desc: string; icon: ReactNode }[] = [
-    {
-        value: 'places',
-        title: 'Google Places',
-        desc: 'Cari bisnis di Google. Memakai kuota API.',
-        icon: <Search className="size-4" />,
-    },
-    {
-        value: 'crawl',
-        title: 'Crawl website',
-        desc: 'Tempel daftar URL. Tanpa Google, tanpa biaya API.',
-        icon: <Globe className="size-4" />,
-    },
-    {
-        value: 'both',
-        title: 'Keduanya',
-        desc: 'Cari di Google, lalu audit otomatis website yang ditemukan.',
-        icon: <Sparkles className="size-4" />,
-    },
-];
+
+const aiLabel = (ai: Ai) =>
+    ai.provider === "claude"
+        ? `Claude ${ai.transport === "cli" ? "CLI" : "API"} · ${ai.model}`
+        : `${ai.provider} · ${ai.model}`;
+
+/** Why AI cannot run right now, or null when it can. */
+const aiBlocker = (ai: Ai): string | null => {
+    if (!ai.available) {
+        return ai.transport === "cli"
+            ? "Claude CLI tidak ditemukan di server. Jalankan php artisan prospectai:claude-check."
+            : "API key provider AI belum diisi.";
+    }
+    if (!ai.enabled) return "AI masih dimatikan di Pengaturan.";
+    return ai.blocked_reason;
+};
+
+function AiStatusCard({ ai }: { ai: Ai }) {
+    const blocker = aiBlocker(ai);
+
+    return (
+        <Card title="Mode AI">
+            <div className="space-y-3 text-sm">
+                <div className="flex items-start gap-2.5">
+                    <Bot className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                        <p className="font-medium">{aiLabel(ai)}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {ai.transport === "cli"
+                                ? `Login langganan, profil ${ai.profile}. Tanpa API key.`
+                                : "Memakai API key."}
+                        </p>
+                    </div>
+                    <span
+                        className={cn(
+                            "ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                            blocker
+                                ? "bg-amber-500/15 text-amber-700"
+                                : "bg-emerald-500/15 text-emerald-700",
+                        )}
+                    >
+                        {blocker ? "Belum siap" : "Siap"}
+                    </span>
+                </div>
+                <AiWindowMeters windows={ai.windows} />
+                {blocker && <p className="text-xs text-amber-700">{blocker}</p>}
+                <p className="text-xs text-muted-foreground">
+                    AI dipakai saat mode Otomatis mencari website, saat
+                    “Analisis AI setelah audit” dicentang, dan saat membuat
+                    proposal. Tempel URL dan crawl tidak memakai AI.{" "}
+                    <a
+                        href="/settings/prospectai"
+                        className="underline underline-offset-2 hover:text-foreground"
+                    >
+                        Atur batas token
+                    </a>
+                </p>
+            </div>
+        </Card>
+    );
+}
 
 function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
     const form = useForm({ ...settings });
@@ -97,19 +180,19 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
     const warn = pct >= 80;
     const save = (e: FormEvent) => {
         e.preventDefault();
-        form.put('/discovery/settings', { preserveScroll: true });
+        form.put("/discovery/settings", { preserveScroll: true });
     };
     const num =
-        'h-9 w-full rounded-lg border bg-background px-3 text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+        "h-9 w-full rounded-lg border bg-background px-3 text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
     return (
         <Card title="Batas & biaya Google Places">
             <div className="space-y-4">
                 <div>
                     <div className="mb-1.5 flex items-baseline justify-between text-sm">
-                        <span>Bulan {usage.period}</span>
+                        <span>{`Bulan ${usage.period}`}</span>
                         <span className="text-muted-foreground tabular-nums">
-                            {usage.used} / {usage.limit} permintaan
+                            {`${usage.used} / ${usage.limit} permintaan`}
                         </span>
                     </div>
                     <div
@@ -120,17 +203,14 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                     >
                         <div
                             className={cn(
-                                'h-full rounded-full',
-                                warn ? 'bg-amber-500' : 'bg-primary/70',
+                                "h-full rounded-full",
+                                warn ? "bg-amber-500" : "bg-brand/70",
                             )}
                             style={{ width: `${pct}%` }}
                         />
                     </div>
                     <p className="mt-1.5 text-xs text-muted-foreground">
-                        Sisa {usage.remaining}. Estimasi biaya bulan ini $
-                        {usage.estimated_cost_usd.toFixed(2)}; biaya maksimum
-                        yang mungkin dengan pengaturan ini $
-                        {usage.max_possible_cost_usd.toFixed(2)}.
+                        {`Sisa ${usage.remaining}. Estimasi biaya bulan ini $${usage.estimated_cost_usd.toFixed(2)}; biaya maksimum yang mungkin dengan pengaturan ini $${usage.max_possible_cost_usd.toFixed(2)}.`}
                     </p>
                 </div>
 
@@ -142,7 +222,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                             checked={form.data.allow_over_free}
                             onChange={(e) =>
                                 form.setData(
-                                    'allow_over_free',
+                                    "allow_over_free",
                                     e.target.checked,
                                 )
                             }
@@ -170,7 +250,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                                 value={form.data.max_extra_spend_usd}
                                 onChange={(e) =>
                                     form.setData(
-                                        'max_extra_spend_usd',
+                                        "max_extra_spend_usd",
                                         Number(e.target.value),
                                     )
                                 }
@@ -190,23 +270,23 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                             {(
                                 [
                                     [
-                                        'safe',
-                                        'Aman (disarankan)',
-                                        'Telepon, alamat, rating, dan tautan Maps dihapus otomatis setelah masa simpan.',
+                                        "safe",
+                                        "Aman (disarankan)",
+                                        "Telepon, alamat, rating, dan tautan Maps dihapus otomatis setelah masa simpan.",
                                     ],
                                     [
-                                        'full',
-                                        'Penuh',
-                                        'Semua disimpan tanpa batas waktu. Pilih hanya jika Anda sudah memastikan ketentuan Google mengizinkan.',
+                                        "full",
+                                        "Penuh",
+                                        "Semua disimpan tanpa batas waktu. Pilih hanya jika Anda sudah memastikan ketentuan Google mengizinkan.",
                                     ],
                                 ] as const
                             ).map(([v, t, d]) => (
                                 <label
                                     key={v}
                                     className={cn(
-                                        'flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm',
+                                        "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm",
                                         form.data.storage === v &&
-                                            'border-foreground/40 bg-accent',
+                                            "border-foreground/40 bg-accent",
                                     )}
                                 >
                                     <input
@@ -215,7 +295,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                                         className="mt-0.5"
                                         checked={form.data.storage === v}
                                         onChange={() =>
-                                            form.setData('storage', v)
+                                            form.setData("storage", v)
                                         }
                                     />
                                     <span>
@@ -245,7 +325,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                                     value={form.data.free_quota}
                                     onChange={(e) =>
                                         form.setData(
-                                            'free_quota',
+                                            "free_quota",
                                             Number(e.target.value),
                                         )
                                     }
@@ -263,7 +343,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                                     value={form.data.price_per_1000}
                                     onChange={(e) =>
                                         form.setData(
-                                            'price_per_1000',
+                                            "price_per_1000",
                                             Number(e.target.value),
                                         )
                                     }
@@ -274,22 +354,17 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                                     Maks. halaman per pencarian (20
                                     bisnis/halaman)
                                 </label>
-                                <select
-                                    className={field}
+                                <Select2
                                     value={form.data.max_pages}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'max_pages',
-                                            Number(e.target.value),
-                                        )
+                                    onChange={(v) =>
+                                        form.setData("max_pages", Number(v))
                                     }
-                                >
-                                    {[1, 2, 3].map((n) => (
-                                        <option key={n} value={n}>
-                                            {n} halaman (hingga {n * 20} bisnis)
-                                        </option>
-                                    ))}
-                                </select>
+                                    searchable={false}
+                                    options={[1, 2, 3].map((n) => ({
+                                        value: n,
+                                        label: `${n} halaman (hingga ${n * 20} bisnis)`,
+                                    }))}
+                                />
                             </div>
                         </div>
                         <p className="mt-2 text-xs text-muted-foreground">
@@ -299,7 +374,7 @@ function UsagePanel({ usage, settings }: { usage: Usage; settings: Settings }) {
                     </details>
 
                     <button
-                        className={btn('ghost') + ' w-full'}
+                        className={btn("ghost") + " w-full"}
                         disabled={form.processing}
                     >
                         Simpan pengaturan
@@ -320,10 +395,10 @@ function AutoPanel({ auto }: { auto: Auto }) {
     const form = useForm({ ...auto.settings });
     const save = (e: FormEvent) => {
         e.preventDefault();
-        form.put('/discovery/auto-crawl/settings', { preserveScroll: true });
+        form.put("/discovery/auto-crawl/settings", { preserveScroll: true });
     };
     const num =
-        'h-9 w-full rounded-lg border bg-background px-3 text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+        "h-9 w-full rounded-lg border bg-background px-3 text-sm tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
     const pct =
         auto.settings.per_day > 0
             ? Math.min(
@@ -335,7 +410,10 @@ function AutoPanel({ auto }: { auto: Auto }) {
     return (
         <div className="space-y-5">
             <p className="text-sm text-muted-foreground">
-                Sistem memilih sendiri website yang belum diaudit,{' '}
+                Sistem memilih sendiri website{" "}
+                {auto.settings.source === "stale"
+                    ? "yang sudah diaudit tetapi sudah lama (audit ulang), terlama dulu lalu"
+                    : "yang belum diaudit,"}{" "}
                 <strong className="font-medium text-foreground">
                     dari skor potensi tertinggi dulu
                 </strong>
@@ -347,7 +425,7 @@ function AutoPanel({ auto }: { auto: Auto }) {
                 <div className="mb-1.5 flex items-baseline justify-between text-sm">
                     <span>Hari ini</span>
                     <span className="text-muted-foreground tabular-nums">
-                        {auto.used_today} / {auto.settings.per_day} audit
+                        {`${auto.used_today} / ${auto.settings.per_day} audit`}
                     </span>
                 </div>
                 <div
@@ -358,15 +436,14 @@ function AutoPanel({ auto }: { auto: Auto }) {
                 >
                     <div
                         className={cn(
-                            'h-full rounded-full',
-                            pct >= 80 ? 'bg-amber-500' : 'bg-primary/70',
+                            "h-full rounded-full",
+                            pct >= 80 ? "bg-amber-500" : "bg-brand/70",
                         )}
                         style={{ width: `${pct}%` }}
                     />
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                    {auto.eligible} website menunggu. Jalan berikutnya:{' '}
-                    {auto.next_batch} teratas.
+                    {`${auto.eligible} website menunggu. Jalan berikutnya: ${auto.next_batch} teratas.`}
                 </p>
             </div>
 
@@ -384,9 +461,9 @@ function AutoPanel({ auto }: { auto: Auto }) {
                                 <span className="block truncate text-xs text-muted-foreground">
                                     {l.website_url?.replace(
                                         /^https?:\/\/(www\.)?/,
-                                        '',
+                                        "",
                                     )}
-                                    {l.city ? ` · ${l.city}` : ''}
+                                    {l.city ? ` · ${l.city}` : ""}
                                 </span>
                             </span>
                             <ScoreBadge
@@ -400,11 +477,11 @@ function AutoPanel({ auto }: { auto: Auto }) {
 
             <button
                 type="button"
-                className={btn('primary') + ' w-full sm:w-auto'}
+                className={btn("primary") + " w-full sm:w-auto"}
                 disabled={auto.next_batch < 1}
                 onClick={() =>
                     router.post(
-                        '/discovery/auto-crawl/run',
+                        "/discovery/auto-crawl/run",
                         {},
                         { preserveScroll: true },
                     )
@@ -421,21 +498,65 @@ function AutoPanel({ auto }: { auto: Auto }) {
                         className="mt-0.5 size-4"
                         checked={form.data.auto_enabled}
                         onChange={(e) =>
-                            form.setData('auto_enabled', e.target.checked)
+                            form.setData("auto_enabled", e.target.checked)
                         }
                     />
                     <span>
                         Jalankan otomatis tiap jam
                         <span className="block text-xs text-muted-foreground">
                             Mati (bawaan): hanya jalan saat Anda menekan tombol.
-                            Butuh{' '}
+                            Butuh{" "}
                             <code className="rounded bg-muted px-1">
                                 schedule:work
-                            </code>{' '}
+                            </code>{" "}
                             atau cron di server.
                         </span>
                     </span>
                 </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label className="mb-1 block text-xs text-muted-foreground">
+                            Sumber website
+                        </label>
+                        <select
+                            className={num}
+                            value={form.data.source}
+                            onChange={(e) =>
+                                form.setData(
+                                    "source",
+                                    e.target.value as AutoSettings["source"],
+                                )
+                            }
+                        >
+                            <option value="unaudited">
+                                Belum pernah diaudit
+                            </option>
+                            <option value="stale">
+                                Sudah diaudit, perlu diperbarui
+                            </option>
+                        </select>
+                    </div>
+                    {form.data.source === "stale" && (
+                        <div>
+                            <label className="mb-1 block text-xs text-muted-foreground">
+                                Audit ulang setelah (hari)
+                            </label>
+                            <input
+                                className={num}
+                                type="number"
+                                min={7}
+                                max={365}
+                                value={form.data.recrawl_days}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "recrawl_days",
+                                        Number(e.target.value),
+                                    )
+                                }
+                            />
+                        </div>
+                    )}
+                </div>
                 <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                         <label className="mb-1 block text-xs text-muted-foreground">
@@ -448,7 +569,7 @@ function AutoPanel({ auto }: { auto: Auto }) {
                             max={50}
                             value={form.data.per_run}
                             onChange={(e) =>
-                                form.setData('per_run', Number(e.target.value))
+                                form.setData("per_run", Number(e.target.value))
                             }
                         />
                     </div>
@@ -463,7 +584,7 @@ function AutoPanel({ auto }: { auto: Auto }) {
                             max={500}
                             value={form.data.per_day}
                             onChange={(e) =>
-                                form.setData('per_day', Number(e.target.value))
+                                form.setData("per_day", Number(e.target.value))
                             }
                         />
                     </div>
@@ -479,7 +600,7 @@ function AutoPanel({ auto }: { auto: Auto }) {
                             value={form.data.min_score}
                             onChange={(e) =>
                                 form.setData(
-                                    'min_score',
+                                    "min_score",
                                     Number(e.target.value),
                                 )
                             }
@@ -492,7 +613,7 @@ function AutoPanel({ auto }: { auto: Auto }) {
                     Sebelum diaudit, skor hanya berdasar ulasan dan kontak, jadi
                     skor penuh baru muncul setelah audit.
                 </p>
-                <button className={btn('ghost')} disabled={form.processing}>
+                <button className={btn("ghost")} disabled={form.processing}>
                     Simpan pengaturan audit
                 </button>
             </form>
@@ -500,7 +621,56 @@ function AutoPanel({ auto }: { auto: Auto }) {
     );
 }
 
+/** Live status of the last "Cari otomatis" run; polled while Claude is searching. */
+function RunBanner({ run }: { run: NonNullable<ClaudeRun> }) {
+    const tone =
+        run.status === "running"
+            ? "border-brand/30 bg-brand/5"
+            : run.status === "done"
+              ? "border-emerald-500/30 bg-emerald-500/10"
+              : "border-amber-500/30 bg-amber-500/10";
+
+    return (
+        <div
+            className={cn(
+                "flex items-start gap-3 rounded-xl border p-4 text-sm",
+                tone,
+            )}
+            role="status"
+            aria-live="polite"
+        >
+            {run.status === "running" ? (
+                <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-brand" />
+            ) : run.status === "done" ? (
+                <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            ) : (
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            )}
+            <div className="min-w-0 flex-1">
+                <p className="font-medium">
+                    {run.status === "running"
+                        ? `Claude sedang mencari “${run.query}”…`
+                        : `Pencarian “${run.query}” selesai`}
+                </p>
+                <p className="text-muted-foreground">
+                    {run.status === "running"
+                        ? "Biasanya 20–60 detik. Halaman ini diperbarui sendiri; Anda boleh pindah halaman."
+                        : run.message}
+                </p>
+            </div>
+            {run.status === "done" && (
+                <Link href="/leads" className={btn("ghost") + " shrink-0"}>
+                    Lihat lead
+                </Link>
+            )}
+        </div>
+    );
+}
+
 export default function Discovery({
+    ai,
+    claudeRun,
+    claudeSearch,
     configured,
     usage,
     settings,
@@ -509,6 +679,7 @@ export default function Discovery({
     defaultCountry,
     auto,
 }: Props) {
+    const aiBlocked = aiBlocker(ai);
     const form = useForm<{
         mode: Mode;
         query: string;
@@ -516,128 +687,222 @@ export default function Discovery({
         urls: string;
         country_code: string;
         city: string;
+        engine: string;
+        confirm_authorized: boolean;
+        ai_analyze: boolean;
+        ai_min_score: number;
+        ai_max: number;
     }>({
-        mode: 'places',
-        query: '',
-        limit: 20,
-        urls: '',
+        mode: aiBlocked ? "crawl" : "auto",
+        query: "",
+        limit: 10,
+        urls: "",
         country_code: defaultCountry,
-        city: '',
+        city: "",
+        engine: "builtin",
+        confirm_authorized: false,
+        ai_analyze: false,
+        ai_min_score: 50,
+        ai_max: 10,
     });
-    const [crawlSource, setCrawlSource] = useState<'manual' | 'auto'>('manual');
-    const usesGoogle = form.data.mode !== 'crawl';
-    const needed = Math.ceil(form.data.limit / 20);
-    const blocked = usesGoogle && (!configured || usage.remaining < 1);
+    const mode = form.data.mode;
+    const running = claudeRun?.status === "running";
+
+    // While Claude searches, refresh only the run status (and the audit queue it feeds).
+    useEffect(() => {
+        if (!running) return;
+        const t = setInterval(
+            () => router.reload({ only: ["claudeRun", "auto", "ai"] }),
+            4000,
+        );
+        return () => clearInterval(t);
+    }, [running]);
+
+    const blocked =
+        (mode === "auto" && (!!aiBlocked || running)) ||
+        (mode === "places" && (!configured || usage.remaining < 1));
+    const aiOn = form.data.ai_analyze && !aiBlocked;
+    const aiBudget = form.data.ai_max * ai.est_tokens_per_lead;
     const limits = [20, 40, 60].filter((n) => n <= settings.max_pages * 20);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post('/discovery/search', { preserveScroll: true });
+        form.post("/discovery/search", { preserveScroll: true });
     };
+
+    const tabs: {
+        value: Mode;
+        label: string;
+        hint: string;
+        icon: ReactNode;
+    }[] = [
+        {
+            value: "auto",
+            label: "Otomatis",
+            hint: "Claude mencari website",
+            icon: <Sparkles className="size-4" />,
+        },
+        {
+            value: "crawl",
+            label: "Tempel URL",
+            hint: "Daftar Anda sendiri",
+            icon: <Link2 className="size-4" />,
+        },
+        ...(configured
+            ? [
+                  {
+                      value: "places" as Mode,
+                      label: "Google Business",
+                      hint: "Profil bisnis Google (kuota API)",
+                      icon: <MapPin className="size-4" />,
+                  },
+              ]
+            : []),
+    ];
+
+    const pipeline = [
+        mode === "auto"
+            ? "Claude cari website"
+            : mode === "crawl"
+              ? "Daftar URL"
+              : "Cari di Google Business",
+        "Simpan lead + skor",
+        "Crawl & audit",
+        ...(aiOn ? [`Analisis AI (skor ≥ ${form.data.ai_min_score})`] : []),
+    ];
+
+    const location = (
+        <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+                <label
+                    htmlFor="city"
+                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                >
+                    Kota / kabupaten
+                </label>
+                <input
+                    id="city"
+                    className={field}
+                    placeholder="mis. Bandung"
+                    value={form.data.city}
+                    onChange={(e) => form.setData("city", e.target.value)}
+                    maxLength={80}
+                />
+            </div>
+            <div>
+                <label
+                    htmlFor="country"
+                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                >
+                    Negara
+                </label>
+                <Select2
+                    id="country"
+                    value={form.data.country_code}
+                    onChange={(v) => form.setData("country_code", v)}
+                    placeholder="Semua negara"
+                    clearable
+                    options={Object.entries(countries).map(([code, name]) => ({
+                        value: code,
+                        label: name,
+                    }))}
+                />
+            </div>
+        </div>
+    );
 
     return (
         <>
             <Head title="Discover" />
             <Page>
                 <PageHeader
+                    eyebrow="Cari klien"
                     title="Cari bisnis"
-                    description="Pilih sumbernya. Setiap hasil disimpan sebagai lead dan langsung diberi skor kecocokan."
+                    description="Tulis jenis bisnis dan kotanya. Claude mencari website mereka, lalu sistem mengaudit dan memberi skor. Punya daftar sendiri? Pakai Tempel URL."
                 />
+
+                {claudeRun && <RunBanner run={claudeRun} />}
 
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="space-y-6 lg:col-span-2">
                         <Card>
-                            <form onSubmit={submit} className="space-y-5">
-                                <fieldset>
-                                    <legend className="mb-2 text-sm font-medium">
-                                        Sumber
-                                    </legend>
-                                    <div
-                                        className="grid gap-2 sm:grid-cols-3"
-                                        role="radiogroup"
-                                    >
-                                        {MODES.map((m) => (
-                                            <label
-                                                key={m.value}
+                            <form onSubmit={submit} className="space-y-6">
+                                <div
+                                    className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col"
+                                    role="tablist"
+                                    aria-label="Cara mencari"
+                                >
+                                    {tabs.map((t) => (
+                                        <button
+                                            key={t.value}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={mode === t.value}
+                                            onClick={() =>
+                                                form.setData("mode", t.value)
+                                            }
+                                            className={cn(
+                                                "flex items-center gap-3 rounded-xl border p-3 text-left text-sm transition-colors",
+                                                mode === t.value
+                                                    ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30"
+                                                    : "hover:bg-accent/50",
+                                            )}
+                                        >
+                                            <span
                                                 className={cn(
-                                                    'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm transition-colors hover:bg-accent/50',
-                                                    form.data.mode ===
-                                                        m.value &&
-                                                        'border-foreground/50 bg-accent',
+                                                    "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                                                    mode === t.value
+                                                        ? "bg-primary text-primary-foreground"
+                                                        : "bg-muted text-muted-foreground",
                                                 )}
                                             >
-                                                <input
-                                                    type="radio"
-                                                    name="mode"
-                                                    value={m.value}
-                                                    className="sr-only"
-                                                    checked={
-                                                        form.data.mode ===
-                                                        m.value
-                                                    }
-                                                    onChange={() =>
-                                                        form.setData(
-                                                            'mode',
-                                                            m.value,
-                                                        )
-                                                    }
-                                                />
-                                                <span className="flex items-center gap-2 font-medium">
-                                                    {m.icon}
-                                                    {m.title}
+                                                {t.icon}
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="block font-medium">
+                                                    {t.label}
                                                 </span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {m.desc}
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {t.hint}
                                                 </span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                </fieldset>
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
 
-                                {usesGoogle && !configured && (
-                                    <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-                                        <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                                        <p>
-                                            Google Places API key belum diisi (
-                                            <code className="rounded bg-muted px-1">
-                                                PROSPECTAI_GOOGLE_PLACES_KEY
-                                            </code>
-                                            ). Pilih “Crawl website” untuk
-                                            memakai tanpa Google.
-                                        </p>
-                                    </div>
-                                )}
-                                {usesGoogle &&
-                                    configured &&
-                                    usage.remaining < 1 && (
-                                        <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-                                            <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                                            <p>
-                                                Batas pemakaian Google Places
-                                                bulan ini tercapai. Gunakan
-                                                “Crawl website”, atau ubah batas
-                                                di panel samping.
-                                            </p>
-                                        </div>
-                                    )}
-
-                                {usesGoogle && (
+                                {mode === "auto" && (
                                     <div className="space-y-4">
+                                        {aiBlocked && (
+                                            <div className="flex gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                                                <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                                                <p>
+                                                    {aiBlocked}{" "}
+                                                    <Link
+                                                        href="/settings/prospectai"
+                                                        className="underline underline-offset-2"
+                                                    >
+                                                        Buka Integrasi
+                                                    </Link>
+                                                    , atau pakai Tempel URL yang
+                                                    tidak butuh AI.
+                                                </p>
+                                            </div>
+                                        )}
                                         <div>
                                             <label
                                                 htmlFor="q"
                                                 className="mb-1.5 block text-sm font-medium"
                                             >
-                                                Kategori + lokasi
+                                                Jenis bisnis
                                             </label>
                                             <input
                                                 id="q"
                                                 className={field}
-                                                placeholder="mis. klinik gigi di Bandung"
+                                                placeholder="mis. klinik gigi"
                                                 value={form.data.query}
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        'query',
+                                                        "query",
                                                         e.target.value,
                                                     )
                                                 }
@@ -656,7 +921,7 @@ export default function Discovery({
                                                         key={ex}
                                                         onClick={() =>
                                                             form.setData(
-                                                                'query',
+                                                                "query",
                                                                 ex,
                                                             )
                                                         }
@@ -667,240 +932,389 @@ export default function Discovery({
                                                 ))}
                                             </div>
                                         </div>
-                                        <div className="grid gap-4 sm:grid-cols-2">
+                                        {location}
+                                        <div className="grid items-end gap-4 sm:grid-cols-2">
                                             <div>
-                                                <label
-                                                    htmlFor="country"
-                                                    className="mb-1.5 block text-sm font-medium"
-                                                >
-                                                    Negara
+                                                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                                    Jumlah bisnis dicari
                                                 </label>
-                                                <select
-                                                    id="country"
-                                                    className={field}
-                                                    value={
-                                                        form.data.country_code
-                                                    }
-                                                    onChange={(e) =>
+                                                <Select2
+                                                    value={form.data.limit}
+                                                    onChange={(v) =>
                                                         form.setData(
-                                                            'country_code',
-                                                            e.target.value,
+                                                            "limit",
+                                                            Number(v),
                                                         )
                                                     }
-                                                >
-                                                    <option value="">
-                                                        Semua negara
-                                                    </option>
-                                                    {Object.entries(
-                                                        countries,
-                                                    ).map(([code, name]) => (
-                                                        <option
-                                                            key={code}
-                                                            value={code}
-                                                        >
-                                                            {name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label
-                                                    htmlFor="city"
-                                                    className="mb-1.5 block text-sm font-medium"
-                                                >
-                                                    Kota / kabupaten (opsional)
-                                                </label>
-                                                <input
-                                                    id="city"
-                                                    className={field}
-                                                    placeholder="mis. Bandung"
-                                                    value={form.data.city}
-                                                    onChange={(e) =>
-                                                        form.setData(
-                                                            'city',
-                                                            e.target.value,
+                                                    searchable={false}
+                                                    options={[5, 10, 15, 20]
+                                                        .filter(
+                                                            (n) =>
+                                                                n <=
+                                                                claudeSearch.max_results,
                                                         )
-                                                    }
-                                                    maxLength={80}
+                                                        .map((n) => ({
+                                                            value: n,
+                                                            label: `hingga ${n} bisnis`,
+                                                        }))}
                                                 />
                                             </div>
-                                            <p className="text-xs text-muted-foreground sm:col-span-2">
-                                                Hasil di luar negara/kota ini
-                                                dibuang. Google hanya
-                                                menjadikannya kecenderungan,
-                                                jadi pembuangan dilakukan
-                                                setelah hasil diterima dan tetap
-                                                memakai kuota.
-                                            </p>
-                                        </div>
-                                        <div className="sm:max-w-xs">
-                                            <label
-                                                htmlFor="limit"
-                                                className="mb-1.5 block text-sm font-medium"
-                                            >
-                                                Jumlah hasil
-                                            </label>
-                                            <select
-                                                id="limit"
-                                                className={field}
-                                                value={form.data.limit}
-                                                onChange={(e) =>
-                                                    form.setData(
-                                                        'limit',
-                                                        Number(e.target.value),
-                                                    )
-                                                }
-                                            >
-                                                {limits.map((n) => (
-                                                    <option key={n} value={n}>
-                                                        {n} bisnis
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <p className="mt-1.5 text-xs text-muted-foreground">
-                                                Memakai sampai {needed}{' '}
-                                                permintaan API (sisa{' '}
-                                                {usage.remaining}).
+                                            <p className="text-xs text-muted-foreground">
+                                                {`±${claudeSearch.est_tokens.toLocaleString("id-ID")} token per pencarian (sisa ${ai.remaining.toLocaleString("id-ID")}). Hanya website milik bisnisnya sendiri; direktori, marketplace, dan media sosial dibuang. Lead yang sudah ada dilewati.`}
                                             </p>
                                         </div>
                                     </div>
                                 )}
 
-                                {form.data.mode === 'crawl' && (
-                                    <div className="space-y-4">
-                                        <div
-                                            className="inline-flex rounded-lg border p-0.5 text-sm"
-                                            role="tablist"
-                                            aria-label="Cara memilih website"
+                                {mode === "crawl" && (
+                                    <div>
+                                        <label
+                                            htmlFor="urls"
+                                            className="mb-1.5 block text-sm font-medium"
                                         >
-                                            {(
-                                                [
-                                                    ['manual', 'Manual'],
-                                                    [
-                                                        'auto',
-                                                        'Otomatis (potensi tertinggi dulu)',
-                                                    ],
-                                                ] as const
-                                            ).map(([v, label]) => (
-                                                <button
-                                                    type="button"
-                                                    role="tab"
-                                                    aria-selected={
-                                                        crawlSource === v
-                                                    }
-                                                    key={v}
-                                                    onClick={() =>
-                                                        setCrawlSource(v)
-                                                    }
-                                                    className={cn(
-                                                        'rounded-md px-3 py-1.5',
-                                                        crawlSource === v
-                                                            ? 'bg-primary text-primary-foreground'
-                                                            : 'text-muted-foreground hover:text-foreground',
-                                                    )}
-                                                >
-                                                    {label}
-                                                </button>
-                                            ))}
+                                            Daftar website
+                                        </label>
+                                        <textarea
+                                            id="urls"
+                                            rows={7}
+                                            className="w-full rounded-lg border bg-background px-3 py-2 font-mono text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                            placeholder={
+                                                "https://tokomaju.co.id\nKlinik Senyum, klinik-senyum.com\nBengkel Jaya | https://bengkeljaya.id"
+                                            }
+                                            value={form.data.urls}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "urls",
+                                                    e.target.value,
+                                                )
+                                            }
+                                            required
+                                        />
+                                        {form.errors.urls && (
+                                            <p className="mt-1.5 text-sm text-destructive">
+                                                {form.errors.urls}
+                                            </p>
+                                        )}
+                                        <p className="mt-1.5 text-xs text-muted-foreground">
+                                            Satu per baris, maks. 50. Format
+                                            bebas: URL saja, atau “Nama, URL”.
+                                            Tanpa AI dan tanpa biaya.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {mode === "places" && (
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label
+                                                htmlFor="qp"
+                                                className="mb-1.5 block text-sm font-medium"
+                                            >
+                                                Jenis bisnis
+                                            </label>
+                                            <input
+                                                id="qp"
+                                                className={field}
+                                                placeholder="mis. klinik gigi"
+                                                value={form.data.query}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        "query",
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                required
+                                                maxLength={250}
+                                            />
+                                            {form.errors.query && (
+                                                <p className="mt-1.5 text-sm text-destructive">
+                                                    {form.errors.query}
+                                                </p>
+                                            )}
                                         </div>
-                                        {crawlSource === 'auto' ? (
-                                            <AutoPanel auto={auto} />
-                                        ) : (
+                                        {location}
+                                        <div className="grid items-end gap-4 sm:grid-cols-2">
                                             <div>
-                                                <label
-                                                    htmlFor="urls"
-                                                    className="mb-1.5 block text-sm font-medium"
-                                                >
-                                                    Daftar website (satu per
-                                                    baris, maks. 50)
+                                                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                                    Jumlah hasil
                                                 </label>
-                                                <textarea
-                                                    id="urls"
-                                                    rows={7}
-                                                    className="w-full rounded-lg border bg-background px-3 py-2 font-mono text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                                    placeholder={
-                                                        'https://tokomaju.co.id\nKlinik Senyum, klinik-senyum.com\nBengkel Jaya | https://bengkeljaya.id'
-                                                    }
-                                                    value={form.data.urls}
-                                                    onChange={(e) =>
+                                                <Select2
+                                                    value={form.data.limit}
+                                                    onChange={(v) =>
                                                         form.setData(
-                                                            'urls',
-                                                            e.target.value,
+                                                            "limit",
+                                                            Number(v),
                                                         )
                                                     }
-                                                    required
+                                                    searchable={false}
+                                                    options={limits.map(
+                                                        (n) => ({
+                                                            value: n,
+                                                            label: `${n} bisnis`,
+                                                        }),
+                                                    )}
                                                 />
-                                                {form.errors.urls && (
-                                                    <p className="mt-1.5 text-sm text-destructive">
-                                                        {form.errors.urls}
-                                                    </p>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                                {usage.remaining < 1
+                                                    ? "Kuota Google Places bulan ini habis."
+                                                    : `Memakai sampai ${Math.ceil(form.data.limit / 20)} permintaan API (sisa ${usage.remaining}).`}
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <section className="space-y-3 border-t pt-5">
+                                    <h3 className="text-sm font-medium">
+                                        Setelah ditemukan
+                                    </h3>
+                                    <ol
+                                        className="flex flex-wrap items-center gap-1.5 text-xs"
+                                        aria-label="Yang akan terjadi"
+                                    >
+                                        {pipeline.map((s, i) => (
+                                            <li
+                                                key={s}
+                                                className="flex items-center gap-1.5"
+                                            >
+                                                {i > 0 && (
+                                                    <ArrowRight className="size-3 text-muted-foreground" />
                                                 )}
-                                                <p className="mt-1.5 text-xs text-muted-foreground">
-                                                    Format bebas: URL saja, atau
-                                                    “Nama, URL”. Website diaudit
-                                                    bertahap lewat queue (1 per
-                                                    20 detik). Hanya audit situs
-                                                    yang boleh Anda periksa.
+                                                <span
+                                                    className={cn(
+                                                        "rounded-md border px-2 py-0.5",
+                                                        s.startsWith(
+                                                            "Analisis AI",
+                                                        ) ||
+                                                            s.startsWith(
+                                                                "Claude",
+                                                            )
+                                                            ? "border-brand/40 bg-brand/10 text-foreground"
+                                                            : "text-muted-foreground",
+                                                    )}
+                                                >
+                                                    {s}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ol>
+
+                                    <div
+                                        className={cn(
+                                            "rounded-xl border p-4 transition-colors",
+                                            aiOn
+                                                ? "border-brand/40 bg-brand/5"
+                                                : "bg-muted/30",
+                                        )}
+                                    >
+                                        <label className="flex items-start gap-2.5 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                className="mt-1 size-4 accent-[var(--brand)]"
+                                                checked={form.data.ai_analyze}
+                                                disabled={!!aiBlocked}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        "ai_analyze",
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                            />
+                                            <span className="min-w-0">
+                                                <span className="font-medium">
+                                                    Analisis AI setelah audit
+                                                </span>
+                                                <span className="block text-xs text-muted-foreground">
+                                                    Claude merangkum masalah dan
+                                                    peluang tiap website.
+                                                    Hasilnya dipakai lagi saat
+                                                    membuat proposal, jadi tidak
+                                                    bayar dua kali.
+                                                </span>
+                                            </span>
+                                        </label>
+                                        {aiOn && (
+                                            <div className="mt-4 grid gap-4 border-t pt-4 sm:grid-cols-2">
+                                                <div>
+                                                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                                        Hanya bila skor setelah
+                                                        audit ≥
+                                                    </label>
+                                                    <Select2
+                                                        value={
+                                                            form.data
+                                                                .ai_min_score
+                                                        }
+                                                        onChange={(v) =>
+                                                            form.setData(
+                                                                "ai_min_score",
+                                                                Number(v),
+                                                            )
+                                                        }
+                                                        searchable={false}
+                                                        options={[
+                                                            0, 30, 40, 50, 60,
+                                                            70,
+                                                        ].map((n) => ({
+                                                            value: n,
+                                                            label:
+                                                                n === 0
+                                                                    ? "Semua lead"
+                                                                    : `${n} (${n >= 60 ? "prospek kuat" : "prospek sedang ke atas"})`,
+                                                        }))}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                                        Maks. lead dianalisis
+                                                    </label>
+                                                    <Select2
+                                                        value={form.data.ai_max}
+                                                        onChange={(v) =>
+                                                            form.setData(
+                                                                "ai_max",
+                                                                Number(v),
+                                                            )
+                                                        }
+                                                        searchable={false}
+                                                        options={[5, 10, 15, 25]
+                                                            .filter(
+                                                                (n) =>
+                                                                    n <=
+                                                                    ai.max_per_search,
+                                                            )
+                                                            .map((n) => ({
+                                                                value: n,
+                                                                label: `${n} lead`,
+                                                            }))}
+                                                    />
+                                                </div>
+                                                <p className="text-xs text-muted-foreground sm:col-span-2">
+                                                    {`Paling banyak ±${aiBudget.toLocaleString("id-ID")} token. Bila kuota habis atau AI dimatikan, analisis dilewati tanpa biaya.`}
                                                 </p>
                                             </div>
                                         )}
                                     </div>
-                                )}
 
-                                {form.data.mode === 'both' && (
-                                    <p className="text-xs text-muted-foreground">
-                                        Website dari hasil Google dijadwalkan
-                                        untuk audit otomatis.
-                                    </p>
-                                )}
+                                    <label className="flex items-start gap-2.5 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            className="mt-1 size-4 accent-[var(--brand)]"
+                                            checked={
+                                                form.data.confirm_authorized
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "confirm_authorized",
+                                                    e.target.checked,
+                                                )
+                                            }
+                                        />
+                                        <span>
+                                            Saya berhak memeriksa website yang
+                                            ditemukan. Crawler hanya membaca
+                                            halaman publik, mengikuti
+                                            robots.txt, dan berjalan 1 website
+                                            per 20 detik.
+                                        </span>
+                                    </label>
+                                    {form.errors.confirm_authorized && (
+                                        <p className="text-xs text-destructive">
+                                            {form.errors.confirm_authorized}
+                                        </p>
+                                    )}
 
-                                {!(
-                                    form.data.mode === 'crawl' &&
-                                    crawlSource === 'auto'
-                                ) && (
+                                    <details className="text-sm">
+                                        <summary className="cursor-pointer text-xs text-muted-foreground">
+                                            Lanjutan
+                                        </summary>
+                                        <div className="mt-3 sm:max-w-xs">
+                                            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                                Mesin crawl
+                                            </label>
+                                            <Select2
+                                                value={form.data.engine}
+                                                onChange={(v) =>
+                                                    form.setData(
+                                                        "engine",
+                                                        v || "builtin",
+                                                    )
+                                                }
+                                                searchable={false}
+                                                options={[
+                                                    {
+                                                        value: "builtin",
+                                                        label: "Bawaan (ringan, berurutan)",
+                                                    },
+                                                    {
+                                                        value: "spatie",
+                                                        label: "Spatie Crawler (paralel, lebih cepat)",
+                                                    },
+                                                ]}
+                                            />
+                                        </div>
+                                    </details>
+                                </section>
+
+                                <div className="flex justify-end border-t pt-5">
                                     <button
                                         className={
-                                            btn('primary') + ' w-full sm:w-auto'
+                                            btn("primary") + " w-full sm:w-auto"
                                         }
                                         disabled={form.processing || blocked}
                                     >
-                                        <Search className="size-4" />{' '}
+                                        {mode === "auto" ? (
+                                            <Sparkles className="size-4" />
+                                        ) : (
+                                            <Search className="size-4" />
+                                        )}
                                         {form.processing
-                                            ? 'Memproses…'
-                                            : form.data.mode === 'crawl'
-                                              ? 'Simpan & audit'
-                                              : 'Cari & simpan'}
+                                            ? "Memproses…"
+                                            : mode === "auto"
+                                              ? running
+                                                  ? "Claude sedang mencari…"
+                                                  : "Cari dengan Claude"
+                                              : mode === "crawl"
+                                                ? "Simpan & audit"
+                                                : "Cari & audit"}
                                     </button>
-                                )}
+                                </div>
                             </form>
                         </Card>
 
                         <Card title="Catatan">
                             <ul className="list-disc space-y-1.5 pl-4 text-sm text-muted-foreground">
                                 <li>
-                                    Bisnis dengan banyak ulasan tetapi tanpa
-                                    website atau dengan website lemah biasanya
-                                    prospek terbaik.
+                                    Bisnis dengan banyak ulasan tetapi website
+                                    lemah biasanya prospek terbaik.
                                 </li>
                                 <li>
-                                    Mode Google memakai Places API resmi;
-                                    aplikasi ini tidak mengambil data dari
-                                    halaman Google Maps.
+                                    Hasil Claude bisa keliru; website yang tidak
+                                    bisa dibuka akan gagal di tahap crawl dan
+                                    tidak ikut dinilai.
                                 </li>
-                                <li>
-                                    Mode aman menghapus telepon, alamat, rating,
-                                    dan tautan Maps hasil Google setelah{' '}
-                                    {retentionDays} hari. Nama, website, dan
-                                    hasil audit tetap disimpan. Ini mengurangi,
-                                    bukan menghilangkan, risiko terhadap
-                                    ketentuan Google.
-                                </li>
+                                {configured && (
+                                    <li>{`Data dari Google Places (telepon, alamat, rating) dihapus otomatis setelah ${retentionDays} hari pada mode penyimpanan aman.`}</li>
+                                )}
                             </ul>
                         </Card>
                     </div>
 
-                    <div className="lg:col-span-1">
-                        <UsagePanel usage={usage} settings={settings} />
+                    <div className="space-y-6 lg:col-span-1">
+                        <AiStatusCard ai={ai} />
+                        <Card title="Audit ulang otomatis">
+                            <details>
+                                <summary className="cursor-pointer text-sm text-muted-foreground">
+                                    {`Audit lead yang sudah ada, skor tertinggi dulu · ${auto.eligible} menunggu`}
+                                </summary>
+                                <div className="mt-4">
+                                    <AutoPanel auto={auto} />
+                                </div>
+                            </details>
+                        </Card>
+                        {configured && (
+                            <UsagePanel usage={usage} settings={settings} />
+                        )}
                     </div>
                 </div>
             </Page>
@@ -908,4 +1322,4 @@ export default function Discovery({
     );
 }
 
-Discovery.layout = { breadcrumbs: [{ title: 'Discover', href: '/discovery' }] };
+Discovery.layout = { breadcrumbs: [{ title: "Discover", href: "/discovery" }] };

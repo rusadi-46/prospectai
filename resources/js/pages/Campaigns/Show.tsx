@@ -1,4 +1,6 @@
+import { Select2 } from '@/components/select2';
 import React, { useState } from 'react';
+import { ConfirmDialog } from '@/components/prospectai/confirm-dialog';
 import { Head, router, useForm } from '@inertiajs/react';
 
 type Lead = {
@@ -57,6 +59,7 @@ export default function Show({
         body: '',
         received_at: '',
     });
+    const [confirmDelete, setConfirmDelete] = useState(false);
     function addRecipients(e: React.FormEvent) {
         e.preventDefault();
         router.post(
@@ -83,7 +86,7 @@ export default function Show({
                         <a href="/campaigns" className="text-sm text-primary">
                             ← Campaigns
                         </a>
-                        <h1 className="mt-2 text-2xl font-semibold">
+                        <h1 className="mt-2 font-display text-[2rem] leading-[1.1] md:text-[2.4rem]">
                             {campaign.name}
                         </h1>
                         <p className="text-sm text-muted-foreground">
@@ -95,6 +98,14 @@ export default function Show({
                         </p>
                     </div>
                     <div className="flex gap-2">
+                        {(campaign.status === 'draft' || campaign.status === 'paused') && (
+                            <button
+                                onClick={() => setConfirmDelete(true)}
+                                className="rounded-lg border border-destructive/30 px-3 py-2 font-medium text-destructive hover:bg-destructive/10"
+                            >
+                                Hapus kampanye
+                            </button>
+                        )}
                         {campaign.status === 'draft' ||
                         campaign.status === 'paused' ? (
                             <button
@@ -192,21 +203,15 @@ export default function Show({
                         className="space-y-2 rounded-2xl border bg-card p-4"
                     >
                         <h2 className="font-semibold">Log inbound reply</h2>
-                        <select
-                            required
+                        <Select2
                             value={reply.data.recipient_id}
-                            onChange={(e) =>
-                                reply.setData('recipient_id', e.target.value)
-                            }
-                            className="w-full rounded border p-2"
-                        >
-                            <option value="">Select recipient</option>
-                            {campaign.recipients.map((r) => (
-                                <option key={r.id} value={r.id}>
-                                    {r.lead.business_name} — {r.recipient_email}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(v) => reply.setData('recipient_id', v)}
+                            placeholder="Select recipient"
+                            options={campaign.recipients.map((r) => ({
+                                value: r.id,
+                                label: `${r.lead.business_name} — ${r.recipient_email}`,
+                            }))}
+                        />
                         <input
                             required
                             type="email"
@@ -325,6 +330,13 @@ export default function Show({
                     )}
                 </section>
             </div>
+            <ConfirmDialog
+                open={confirmDelete}
+                onOpenChange={setConfirmDelete}
+                title="Hapus kampanye ini?"
+                description="Draf pesan yang belum terkirim ikut dihapus. Kampanye yang sudah mengirim email tidak bisa dihapus."
+                onConfirm={() => router.delete(`/campaigns/${campaign.id}`)}
+            />
         </>
     );
 }

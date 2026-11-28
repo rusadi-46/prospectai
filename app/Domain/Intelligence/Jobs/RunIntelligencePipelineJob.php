@@ -5,6 +5,7 @@ namespace App\Domain\Intelligence\Jobs;
 use App\Domain\Auditing\Models\WebsiteAudit;
 use App\Domain\Intelligence\Services\AdvancedWebsiteAuditService;
 use App\Domain\Intelligence\Services\OpportunityRecommendationService;
+use App\Domain\Intelligence\Services\PageSpeedService;
 use App\Domain\Intelligence\Services\TechnologyDetector;
 use App\Domain\Leads\Models\Lead;
 use App\Domain\Leads\Services\ProspectFitScorer;
@@ -42,7 +43,9 @@ class RunIntelligencePipelineJob implements ShouldQueue
         // Move a freshly crawled lead forward in the pipeline; never overwrite a later stage.
         Lead::whereKey($lead->id)->where('status', 'new')->update(['status' => 'audited']);
 
-        if (config('prospectai-intelligence.lighthouse.enabled')) {
+        if (PageSpeedService::enabled()) {
+            RunPageSpeedJob::dispatch($lead->id, $run->id);   // speed score + screenshot via Google, no local browser
+        } elseif (config('prospectai-intelligence.lighthouse.enabled')) {
             RunLighthouseAuditJob::dispatch($lead->id, $run->id, 'mobile');
         }
     }

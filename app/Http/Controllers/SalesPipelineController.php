@@ -81,6 +81,14 @@ class SalesPipelineController extends Controller
         return back()->with('success', 'Deal updated.');
     }
 
+    public function destroy(Request $request, SalesWorkspace $workspace, SalesDeal $deal)
+    {
+        abort_unless($deal->workspace_key === $workspace->key($request), 404);
+        $deal->delete(); // related tasks keep working: their deal_id is nulled by the foreign key
+
+        return back()->with('success', 'Deal dihapus.');
+    }
+
     public function move(Request $request, SalesWorkspace $workspace, SalesDeal $deal)
     {
         abort_unless($deal->workspace_key === $workspace->key($request), 404);
@@ -150,5 +158,14 @@ class SalesPipelineController extends Controller
         ]);
 
         return back()->with('success', 'Follow-up task created.');
+    }
+
+    /** Tick off a follow-up (Overview "Follow-up hari ini"). */
+    public function completeTask(Request $request, SalesWorkspace $workspace, SalesTask $task)
+    {
+        abort_unless(($task->workspace_key ?? 'internal') === $workspace->key($request), 404);
+        $task->update(['status' => 'done', 'completed_at' => now()]);
+
+        return back()->with('success', 'Follow-up ditandai selesai.');
     }
 }

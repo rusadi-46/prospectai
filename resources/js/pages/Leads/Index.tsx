@@ -1,5 +1,6 @@
+import { Select2 } from '@/components/select2';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Globe, MapPin, Phone, Plus, Star } from 'lucide-react';
+import { Globe, MapPin, Pencil, Phone, Plus, Star, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -13,14 +14,8 @@ import {
     field,
     statusLabel,
 } from '@/components/prospectai/ui';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/prospectai/confirm-dialog';
+import { LeadFormDialog } from '@/components/prospectai/lead-form';
 
 type Lead = {
     id: number;
@@ -36,7 +31,7 @@ type Lead = {
     score_band: string;
     status: string;
     last_crawled_at: string | null;
-    source_metadata: { user_rating_count?: number | null } | null;
+    source_metadata: { user_rating_count?: number | null; crawl_engine?: string } | null;
 };
 type Filters = {
     search?: string;
@@ -61,92 +56,47 @@ const host = (u: string | null) =>
 
 function AddLead() {
     const [open, setOpen] = useState(false);
-    const form = useForm({
-        business_name: '',
-        website_url: '',
-        category: '',
-        email: '',
-        phone: '',
-        city: '',
-        country: 'Indonesia',
-    });
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-        form.post('/leads', {
-            onSuccess: () => {
-                form.reset();
-                setOpen(false);
-            },
-        });
-    };
-    const input = (
-        name:
-            | 'business_name'
-            | 'website_url'
-            | 'category'
-            | 'email'
-            | 'phone'
-            | 'city',
-        label: string,
-        required = false,
-    ) => (
-        <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                {label}
-            </label>
-            <input
-                className={field}
-                value={form.data[name]}
-                onChange={(e) => form.setData(name, e.target.value)}
-                required={required}
-            />
-            {form.errors[name] && (
-                <p className="mt-1 text-xs text-destructive">
-                    {form.errors[name]}
-                </p>
-            )}
-        </div>
-    );
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <button className={btn('ghost')}>
-                    <Plus className="size-4" /> Tambah manual
-                </button>
-            </DialogTrigger>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Tambah lead</DialogTitle>
-                    <DialogDescription>
-                        Isi yang Anda tahu. Skor dihitung otomatis.
-                    </DialogDescription>
-                </DialogHeader>
-                <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
-                        {input('business_name', 'Nama bisnis *', true)}
-                    </div>
-                    <div className="sm:col-span-2">
-                        {input('website_url', 'Website (https://…)')}
-                    </div>
-                    {input('category', 'Kategori')}
-                    {input('city', 'Kota')}
-                    {input('phone', 'Telepon / WhatsApp')}
-                    {input('email', 'Email')}
-                    <button
-                        className={btn('primary') + ' sm:col-span-2'}
-                        disabled={form.processing}
-                    >
-                        Simpan
-                    </button>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <>
+            <button className={btn('ghost')} onClick={() => setOpen(true)}>
+                <Plus className="size-4" /> Tambah manual
+            </button>
+            <LeadFormDialog open={open} onOpenChange={setOpen} />
+        </>
+    );
+}
+
+/** Edit / delete controls shared by the table row and the mobile card. */
+function RowActions({ lead, onEdit, onDelete }: { lead: Lead; onEdit: (l: Lead) => void; onDelete: (l: Lead) => void }) {
+    return (
+        <div className="flex items-center justify-end gap-1">
+            <button
+                type="button"
+                title="Edit lead"
+                aria-label={`Edit ${lead.business_name}`}
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={() => onEdit(lead)}
+            >
+                <Pencil className="size-4" />
+            </button>
+            <button
+                type="button"
+                title="Hapus lead"
+                aria-label={`Hapus ${lead.business_name}`}
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => onDelete(lead)}
+            >
+                <Trash2 className="size-4" />
+            </button>
+        </div>
     );
 }
 
 export default function Index({ leads, filters, statuses, totals }: Props) {
     const [q, setQ] = useState(filters.search ?? '');
     const first = useRef(true);
+    const [editing, setEditing] = useState<Lead | null>(null);
+    const [deleting, setDeleting] = useState<Lead | null>(null);
 
     const go = (next: Filters) => {
         const clean = Object.fromEntries(
@@ -170,21 +120,16 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
         options: [string, string][],
         label: string,
     ) => (
-        <select
-            aria-label={label}
-            className={field + ' sm:w-auto'}
-            value={filters[name] ?? ''}
-            onChange={(e) =>
-                go({ ...filters, search: q, [name]: e.target.value })
-            }
-        >
-            <option value="">{label}</option>
-            {options.map(([v, l]) => (
-                <option key={v} value={v}>
-                    {l}
-                </option>
-            ))}
-        </select>
+        <div className="min-w-[11rem] sm:w-auto">
+            <Select2
+                aria-label={label}
+                placeholder={label}
+                clearable
+                value={filters[name] ?? ''}
+                onChange={(v) => go({ ...filters, search: q, [name]: v })}
+                options={options.map(([v, l]) => ({ value: v, label: l }))}
+            />
+        </div>
     );
 
     return (
@@ -192,7 +137,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
             <Head title="Leads" />
             <Page>
                 <PageHeader
-                    title="Leads"
+                    eyebrow="Cari klien" title="Leads"
                     description={`${totals.all} bisnis tersimpan. Diurutkan dari yang paling menjanjikan.`}
                     actions={
                         <>
@@ -203,7 +148,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                         router.post('/leads/crawl-pending')
                                     }
                                 >
-                                    Audit {totals.uncrawled} website teratas
+                                    {`Audit ${totals.uncrawled} website teratas`}
                                 </button>
                             )}
                             <AddLead />
@@ -292,6 +237,9 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                                 band={l.score_band}
                                             />
                                         </div>
+                                        <div className="mt-2 flex justify-end">
+                                            <RowActions lead={l} onEdit={setEditing} onDelete={setDeleting} />
+                                        </div>
                                         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                             <span className="inline-flex items-center gap-1">
                                                 <Globe className="size-3.5" />
@@ -319,23 +267,26 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
 
                         {/* Desktop: table */}
                         <Card className="hidden overflow-hidden p-0 md:block [&>div]:p-0">
-                            <table className="w-full text-sm">
-                                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                            <table className="w-full text-[0.9rem]">
+                                <thead className="eyebrow border-b bg-muted/40 text-left">
                                     <tr>
-                                        <th className="px-4 py-2.5 font-medium">
+                                        <th className="px-5 py-3 font-semibold">
                                             Bisnis
                                         </th>
-                                        <th className="px-4 py-2.5 font-medium">
+                                        <th className="px-5 py-3 font-semibold">
                                             Website
                                         </th>
-                                        <th className="px-4 py-2.5 font-medium">
+                                        <th className="px-5 py-3 font-semibold">
                                             Kontak
                                         </th>
-                                        <th className="px-4 py-2.5 font-medium">
+                                        <th className="px-5 py-3 font-semibold">
                                             Skor
                                         </th>
-                                        <th className="px-4 py-2.5 font-medium">
+                                        <th className="px-5 py-3 font-semibold">
                                             Status
+                                        </th>
+                                        <th className="w-24 px-3 py-3 text-right font-semibold">
+                                            Aksi
                                         </th>
                                     </tr>
                                 </thead>
@@ -345,7 +296,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                             key={l.id}
                                             className="hover:bg-muted/30"
                                         >
-                                            <td className="max-w-[18rem] px-4 py-3">
+                                            <td className="max-w-[18rem] px-5 py-4">
                                                 <Link
                                                     href={`/leads/${l.id}`}
                                                     className="block truncate font-medium hover:underline"
@@ -375,7 +326,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                                     )}
                                                 </span>
                                             </td>
-                                            <td className="px-4 py-3 text-xs">
+                                            <td className="px-5 py-4 text-[0.8125rem]">
                                                 {l.website_url ? (
                                                     <span className="text-muted-foreground">
                                                         {host(l.website_url)}
@@ -386,7 +337,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3 text-xs text-muted-foreground">
+                                            <td className="px-5 py-4 text-[0.8125rem] text-muted-foreground">
                                                 {l.phone ?? '—'}
                                                 {l.email && (
                                                     <span className="block truncate">
@@ -394,14 +345,17 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td className="px-5 py-4">
                                                 <ScoreBadge
                                                     score={l.lead_score}
                                                     band={l.score_band}
                                                 />
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td className="px-5 py-4">
                                                 <StatusPill status={l.status} />
+                                            </td>
+                                            <td className="px-3 py-4">
+                                                <RowActions lead={l} onEdit={setEditing} onDelete={setDeleting} />
                                             </td>
                                         </tr>
                                     ))}
@@ -437,6 +391,24 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                         </nav>
                     </>
                 )}
+                <LeadFormDialog
+                    open={!!editing}
+                    onOpenChange={(o) => !o && setEditing(null)}
+                    lead={editing}
+                />
+                <ConfirmDialog
+                    open={!!deleting}
+                    onOpenChange={(o) => !o && setDeleting(null)}
+                    title={`Hapus “${deleting?.business_name ?? ''}”?`}
+                    description="Lead disembunyikan dari semua daftar. Data tetap tersimpan di database dan bisa dipulihkan oleh admin."
+                    onConfirm={() => {
+                        if (deleting)
+                            router.delete(`/leads/${deleting.id}`, {
+                                preserveScroll: true,
+                                onFinish: () => setDeleting(null),
+                            });
+                    }}
+                />
             </Page>
         </>
     );

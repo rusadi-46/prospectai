@@ -1,25 +1,22 @@
-import { Link } from '@inertiajs/react';
+import { Link } from "@inertiajs/react";
 import {
-    FileCode2,
+    Activity,
     FileText,
     KeyRound,
     LayoutDashboard,
-    ListChecks,
     Mail,
     Megaphone,
-    ScanSearch,
     Search,
     Settings2,
-    ShieldCheck,
     SquareKanban,
     Tags,
     Users,
-    Workflow,
-} from 'lucide-react';
-import AppLogo from '@/components/app-logo';
-import { NavFooter } from '@/components/nav-footer';
-import { NavMain } from '@/components/nav-main';
-import { NavUser } from '@/components/nav-user';
+} from "lucide-react";
+import AppLogo from "@/components/app-logo";
+import { NavFooter } from "@/components/nav-footer";
+import { NavMain } from "@/components/nav-main";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { NavUser } from "@/components/nav-user";
 import {
     Sidebar,
     SidebarContent,
@@ -28,43 +25,40 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import type { NavItem } from '@/types';
+} from "@/components/ui/sidebar";
+import type { NavItem } from "@/types";
 
+// Ordered like the work itself: find businesses, see what they lack, offer a proposal, follow up.
 const groups: { label: string; items: NavItem[] }[] = [
     {
-        label: 'Cari klien',
+        label: "Cari klien",
         items: [
-            { title: 'Overview', href: '/overview', icon: LayoutDashboard },
-            { title: 'Discover', href: '/discovery', icon: Search },
-            { title: 'Leads', href: '/leads', icon: Users },
-            { title: 'Intelligence', href: '/intelligence', icon: ScanSearch },
+            { title: "Overview", href: "/overview", icon: LayoutDashboard },
+            { title: "Discover", href: "/discovery", icon: Search },
+            { title: "Leads", href: "/leads", icon: Users },
         ],
     },
     {
-        label: 'Closing',
+        label: "Penawaran",
         items: [
-            { title: 'Pipeline', href: '/sales/pipeline', icon: SquareKanban },
-            { title: 'Proposals', href: '/proposals', icon: FileText },
-            { title: 'Outreach', href: '/outreach', icon: Mail },
-            { title: 'Campaigns', href: '/campaigns', icon: Megaphone },
-            { title: 'Services', href: '/sales/services', icon: Tags },
+            { title: "Proposals", href: "/proposals", icon: FileText },
+            { title: "Services & harga", href: "/sales/services", icon: Tags },
         ],
     },
     {
-        label: 'Otomasi & AI',
+        label: "Follow-up",
         items: [
-            { title: 'Workflows', href: '/app/workflows', icon: Workflow },
-            { title: 'Approvals', href: '/app/approvals', icon: ListChecks },
-            { title: 'Governance', href: '/app/governance', icon: ShieldCheck },
-            { title: 'Prompts', href: '/app/prompts', icon: FileCode2 },
+            { title: "Outreach", href: "/outreach", icon: Mail },
+            { title: "Campaigns", href: "/campaigns", icon: Megaphone },
+            { title: "Pipeline", href: "/sales/pipeline", icon: SquareKanban },
         ],
     },
 ];
 
 const footerNavItems: NavItem[] = [
-    { title: 'Integrasi', href: '/settings/prospectai', icon: KeyRound },
-    { title: 'Akun', href: '/settings/profile', icon: Settings2 },
+    { title: "Queue", href: "/queue", icon: Activity },
+    { title: "Integrasi", href: "/settings/prospectai", icon: KeyRound },
+    { title: "Akun", href: "/settings/profile", icon: Settings2 },
 ];
 
 export function AppSidebar() {
@@ -90,6 +84,9 @@ export function AppSidebar() {
 
             <SidebarFooter>
                 <NavFooter items={footerNavItems} className="mt-auto" />
+                <div className="px-2 group-data-[collapsible=icon]:hidden">
+                    <LanguageSwitcher />
+                </div>
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

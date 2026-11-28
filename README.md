@@ -1,3 +1,8 @@
+# ProspectAI
+
+Instalasi di VPS atau shared hosting: [docs/INSTALASI.md](docs/INSTALASI.md).
+Alur aplikasi: [docs/APP-FLOW.md](docs/APP-FLOW.md).
+
 # Laravel + React Starter Kit
 
 ## Introduction

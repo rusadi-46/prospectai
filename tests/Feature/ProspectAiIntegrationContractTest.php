@@ -6,7 +6,6 @@ use App\Domain\Campaigns\Models\EmailCampaign;
 use App\Domain\Campaigns\Models\EmailCampaignRecipient;
 use App\Domain\Outreach\Models\OutreachMessage;
 use App\Domain\Sales\Services\SalesWorkspace;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -24,8 +23,8 @@ class ProspectAiIntegrationContractTest extends TestCase
     {
         foreach ([
             'leads', 'sales_deals', 'email_campaigns', 'email_campaign_recipients',
-            'email_campaign_replies', 'lead_intelligence_scores', 'ai_guardrail_events',
-            'ai_usage_events', 'prospectai_workflows', 'prospectai_workflow_approvals',
+            'email_campaign_replies', 'lead_intelligence_scores', 'ai_usage_monthly', 'ai_usage_profiles', 'ai_usage_windows',
+            'opportunity_analyses', 'proposals', 'service_catalog',
         ] as $table) {
             $this->assertTrue(Schema::hasTable($table), "Missing required ProspectAI table: {$table}");
         }
@@ -35,16 +34,6 @@ class ProspectAiIntegrationContractTest extends TestCase
         $this->assertTrue(Schema::hasColumn('email_campaign_replies', 'recipient_id'));
         $this->assertTrue(Schema::hasColumn('email_campaign_replies', 'provider_message_id'));
         $this->assertTrue(Schema::hasColumn('lead_intelligence_scores', 'priority_band'));
-        $this->assertTrue(Schema::hasColumn('ai_guardrail_events', 'finding_codes'));
-    }
-
-    public function test_phase_nine_pages_are_registered_and_resolvable(): void
-    {
-        foreach ([
-            'prospectai.dashboard', 'prospectai.intelligence', 'prospectai.workflows',
-            'prospectai.approvals', 'prospectai.governance', 'prospectai.prompts',
-        ] as $routeName) {
-            $this->assertTrue(Route::has($routeName), "Missing route: {$routeName}");
-        }
+        $this->assertTrue(Schema::hasColumn('opportunity_analyses', 'input_hash'));
     }
 }

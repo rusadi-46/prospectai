@@ -1,5 +1,16 @@
+import { Select2 } from '@/components/select2';
 import React, { useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
+import { Pencil, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/prospectai/confirm-dialog';
+import { btn, field } from '@/components/prospectai/ui';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 
 type Deal = {
     id: number;
@@ -50,6 +61,26 @@ export default function Pipeline({
     currency,
 }: Props) {
     const [showCreate, setShowCreate] = useState(false);
+    const [editing, setEditing] = useState<Deal | null>(null);
+    const [deleting, setDeleting] = useState<Deal | null>(null);
+    const edit = useForm({ title: '', deal_value: '0', probability: '0' });
+    function openEdit(deal: Deal) {
+        edit.setData({
+            title: deal.title ?? '',
+            deal_value: String(deal.deal_value ?? 0),
+            probability: String(deal.probability ?? 0),
+        });
+        edit.clearErrors();
+        setEditing(deal);
+    }
+    function saveEdit(e: React.FormEvent) {
+        e.preventDefault();
+        if (!editing) return;
+        edit.patch(`/sales/deals/${editing.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setEditing(null),
+        });
+    }
     const form = useForm({
         lead_id: '',
         title: '',
@@ -81,7 +112,7 @@ export default function Pipeline({
             <div className="space-y-6 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-semibold">
+                        <h1 className="font-display text-[2rem] leading-[1.1] md:text-[2.4rem]">
                             Sales Pipeline
                         </h1>
                         <p className="text-sm text-muted-foreground">
@@ -108,7 +139,7 @@ export default function Pipeline({
                             className="rounded-2xl border bg-card p-4"
                         >
                             <div className="text-sm text-muted-foreground">{label}</div>
-                            <div className="mt-2 text-xl font-semibold">
+                            <div className="mt-2 font-display text-[2rem] leading-none">
                                 {typeof value === 'number' &&
                                 label !== 'Open deals'
                                     ? money(value, currency)
@@ -123,21 +154,12 @@ export default function Pipeline({
                         onSubmit={createDeal}
                         className="grid gap-3 rounded-2xl border bg-card p-4 md:grid-cols-4"
                     >
-                        <select
-                            required
+                        <Select2
                             value={form.data.lead_id}
-                            onChange={(e) =>
-                                form.setData('lead_id', e.target.value)
-                            }
-                            className="rounded-lg border p-2"
-                        >
-                            <option value="">Select lead</option>
-                            {availableLeads.map((lead) => (
-                                <option key={lead.id} value={lead.id}>
-                                    {lead.business_name}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(v) => form.setData('lead_id', v)}
+                            placeholder="Select lead"
+                            options={availableLeads.map((lead) => ({ value: lead.id, label: lead.business_name }))}
+                        />
                         <input
                             value={form.data.title}
                             onChange={(e) =>
@@ -199,29 +221,27 @@ export default function Pipeline({
                                         <div className="mt-1 text-xs text-muted-foreground">
                                             {deal.probability}% probability
                                         </div>
-                                        <div className="mt-3 flex items-center gap-2">
-                                            <select
-                                                value={deal.stage}
-                                                onChange={(e) =>
-                                                    move(deal, e.target.value)
-                                                }
-                                                className="w-full rounded-md border p-1.5 text-xs"
-                                            >
-                                                {stages.map((s) => (
-                                                    <option
-                                                        key={s.key}
-                                                        value={s.key}
-                                                    >
-                                                        {s.label}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                        <div className="mt-3 flex items-center gap-1">
+                                            <div className="w-full">
+                                                <Select2
+                                                    value={deal.stage}
+                                                    onChange={(v) => v && move(deal, v)}
+                                                    searchable={false}
+                                                    options={stages.map((s) => ({ value: s.key, label: s.label }))}
+                                                />
+                                            </div>
+                                            <button type="button" title="Edit deal" aria-label="Edit deal" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => openEdit(deal)}>
+                                                <Pencil className="size-4" />
+                                            </button>
+                                            <button type="button" title="Hapus deal" aria-label="Hapus deal" className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleting(deal)}>
+                                                <Trash2 className="size-4" />
+                                            </button>
                                         </div>
                                         <a
-                                            href={`/sales/proposals/create?lead_id=${deal.lead.id}`}
+                                            href={`/leads/${deal.lead.id}`}
                                             className="mt-2 inline-block text-xs font-medium text-primary"
                                         >
-                                            Create proposal →
+                                            Buat proposal →
                                         </a>
                                     </article>
                                 ))}
@@ -235,6 +255,43 @@ export default function Pipeline({
                     ))}
                 </div>
             </div>
+            <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit deal</DialogTitle>
+                        <DialogDescription>{editing?.lead?.business_name}</DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={saveEdit} className="space-y-3">
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-muted-foreground">Judul deal</label>
+                            <input className={field} required value={edit.data.title} onChange={(e) => edit.setData('title', e.target.value)} />
+                            {edit.errors.title && <p className="mt-1 text-xs text-destructive">{edit.errors.title}</p>}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-muted-foreground">Nilai deal</label>
+                                <input className={field} type="number" min={0} required value={edit.data.deal_value} onChange={(e) => edit.setData('deal_value', e.target.value)} />
+                                {edit.errors.deal_value && <p className="mt-1 text-xs text-destructive">{edit.errors.deal_value}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-muted-foreground">Probabilitas (%)</label>
+                                <input className={field} type="number" min={0} max={100} required value={edit.data.probability} onChange={(e) => edit.setData('probability', e.target.value)} />
+                                {edit.errors.probability && <p className="mt-1 text-xs text-destructive">{edit.errors.probability}</p>}
+                            </div>
+                        </div>
+                        <button className={btn('primary') + ' w-full'} disabled={edit.processing}>Simpan</button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            <ConfirmDialog
+                open={!!deleting}
+                onOpenChange={(o) => !o && setDeleting(null)}
+                title="Hapus deal ini?"
+                description="Lead-nya tidak ikut terhapus; hanya deal di pipeline."
+                onConfirm={() => {
+                    if (deleting) router.delete(`/sales/deals/${deleting.id}`, { preserveScroll: true, onFinish: () => setDeleting(null) });
+                }}
+            />
         </>
     );
 }

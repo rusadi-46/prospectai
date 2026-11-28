@@ -22,11 +22,11 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
             html {
-                background-color: oklch(0.985 0.004 85);
+                background-color: oklch(0.982 0.004 265);
             }
 
             html.dark {
-                background-color: oklch(0.19 0.018 250);
+                background-color: oklch(0.15 0.025 275);
             }
         </style>
 

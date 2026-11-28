@@ -41,7 +41,7 @@ export default function Index({
             <div className="space-y-6 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-semibold">
+                        <h1 className="font-display text-[2rem] leading-[1.1] md:text-[2.4rem]">
                             Sales Campaigns
                         </h1>
                         <p className="text-sm text-muted-foreground">
@@ -67,7 +67,7 @@ export default function Index({
                             className="rounded-2xl border bg-card p-4"
                         >
                             <div className="text-sm text-muted-foreground">{k}</div>
-                            <div className="mt-2 text-2xl font-semibold">
+                            <div className="mt-2 font-display text-[2rem] leading-none">
                                 {v}
                             </div>
                         </div>

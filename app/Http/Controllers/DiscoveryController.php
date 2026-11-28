@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\AI\Services\AiGate;
+use App\Domain\AI\Services\AiSettings;
+use App\Domain\AI\Services\BusinessAnalysisManager;
 use App\Domain\Crawling\Services\AutoCrawlPlanner;
 use App\Domain\Crawling\Services\CrawlSettings;
+use App\Domain\Discovery\Jobs\DiscoverWithClaudeJob;
 use App\Domain\Discovery\Services\GooglePlacesDiscovery;
 use App\Domain\Discovery\Services\PlaceArea;
 use App\Domain\Discovery\Services\PlacesSettings;
@@ -20,14 +24,32 @@ class DiscoveryController extends Controller
 {
     private const MAX_URLS = 50;
 
-    public function index(PlacesSettings $settings, PlacesUsageGuard $guard, AutoCrawlPlanner $planner)
+    private const MAX_AI_PER_SEARCH = 25;
+
+    public function index(Request $request, PlacesSettings $settings, PlacesUsageGuard $guard, AutoCrawlPlanner $planner, BusinessAnalysisManager $ai, AiGate $gate, AiSettings $aiSettings)
     {
+        $usage = $gate->status();
+        $limits = $aiSettings->all();
+
         return Inertia::render('Discovery/Index', [
+            'ai' => $ai->describe() + [
+                'enabled' => $usage['enabled'], 'remaining' => $usage['remaining'],
+                'windows' => $usage['windows'], 'blocked_reason' => $usage['blocked_reason'],
+                // Rough per-lead cost for the hint: compact context + prompt overhead in, capped output out.
+                'est_tokens_per_lead' => (int) round($limits['max_input_chars'] / 3.5) + 700 + (int) $limits['max_output_tokens'],
+                'max_per_search' => self::MAX_AI_PER_SEARCH,
+            ],
             'configured' => (bool) config('prospectai.google_places.key'),
             'usage' => $guard->status(),
             'settings' => $settings->all(),
             'retentionDays' => (int) config('prospectai.google_places.retention_days', 30),
             'auto' => $planner->status(),
+            // Last "Cari otomatis" run of this user (running / done / empty / failed); the page polls it while running.
+            'claudeRun' => DiscoverWithClaudeJob::status((int) $request->user()->id),
+            'claudeSearch' => [
+                'max_results' => (int) config('prospectai.claude_search.max_results', 20),
+                'est_tokens' => 12000,   // measured: ~11k in + ~1k out for one search of 8 businesses
+            ],
             'countries' => PlaceArea::COUNTRIES,
             'defaultCountry' => array_search(config('prospectai.default_country'), PlaceArea::COUNTRIES, true) ?: 'ID',
         ]);
@@ -55,6 +77,8 @@ class DiscoveryController extends Controller
             'per_run' => 'required|integer|min:1|max:50',
             'per_day' => 'required|integer|min:1|max:500',
             'min_score' => 'required|integer|min:0|max:100',
+            'source' => 'required|in:'.implode(',', CrawlSettings::SOURCES),
+            'recrawl_days' => 'required|integer|min:7|max:365',
         ]);
         $settings->save($data);
 
@@ -69,34 +93,69 @@ class DiscoveryController extends Controller
     }
 
     /**
-     * mode: places = Google Places only · crawl = pasted website URLs only (no Google) · both = Places + auto-audit of found websites.
+     * Every mode ends the same way: lead saved and scored → crawl & audit → optional AI analysis.
+     * mode: auto = Claude searches the web for the category + city (queued job) · crawl = pasted website URLs · places = Google Places.
      */
     public function search(Request $request, GooglePlacesDiscovery $provider, ProspectFitScorer $scorer, PlacesSettings $settings, AutoCrawlPlanner $planner)
     {
         $data = $request->validate([
-            'mode' => 'required|in:places,crawl,both',
+            'mode' => 'required|in:auto,crawl,places',
             'query' => 'required_unless:mode,crawl|nullable|string|max:250',
             'limit' => 'nullable|integer|min:1|max:60',
             'urls' => 'required_if:mode,crawl|nullable|string|max:20000',
             'country_code' => ['nullable', 'string', 'size:2', 'in:'.implode(',', array_keys(PlaceArea::COUNTRIES))],
             'city' => 'nullable|string|max:80',
-        ]);
+            'engine' => 'nullable|in:'.implode(',', config('prospectai.crawler.engines')),
+            // Crawling is only for sites the user may assess; make that an explicit, recorded confirmation.
+            'confirm_authorized' => 'accepted',
+            // Optional AI analysis after the audit, only for leads whose post-audit score reaches ai_min_score.
+            'ai_analyze' => 'nullable|boolean',
+            'ai_min_score' => 'nullable|integer|min:0|max:100',
+            'ai_max' => 'nullable|integer|min:1|max:'.self::MAX_AI_PER_SEARCH,
+        ], ['confirm_authorized.accepted' => 'Centang pernyataan bahwa Anda berhak memeriksa website yang ditemukan.']);
+        $engine = $data['engine'] ?? config('prospectai.crawler.engine', 'builtin');
+
+        if ($data['mode'] === 'auto') {
+            $userId = (int) $request->user()->id;
+            if (($run = DiscoverWithClaudeJob::status($userId)) && $run['status'] === 'running'
+                && now()->diffInSeconds($run['started_at'] ?? now(), true) < 600) {
+                return back()->with('error', 'Pencarian sebelumnya masih berjalan. Tunggu sampai selesai.');
+            }
+            DiscoverWithClaudeJob::start($userId, [
+                'category' => trim($data['query']), 'city' => trim((string) ($data['city'] ?? '')) ?: null,
+                'country_code' => $data['country_code'] ?? null,
+                'limit' => min((int) ($data['limit'] ?? 10), (int) config('prospectai.claude_search.max_results', 20)),
+                'engine' => $engine, 'ai_analyze' => (bool) ($data['ai_analyze'] ?? false),
+                'ai_min_score' => (int) ($data['ai_min_score'] ?? 50), 'ai_max' => (int) ($data['ai_max'] ?? 10),
+            ]);
+
+            return back()->with('success', 'Claude mulai mencari. Hasilnya muncul di halaman ini dalam ±1 menit, lalu website diaudit otomatis.');
+        }
 
         $created = 0;
         $skipped = 0;
         $queued = 0;
         $outside = 0;
         $notes = [];
-        $autoCrawl = $data['mode'] !== 'places';
-        $schedule = function (Lead $lead) use (&$queued, $autoCrawl, $planner) {
+        $autoCrawl = true;   // every source ends in crawl & audit
+        $aiFlagged = 0;
+        $aiWanted = $autoCrawl && ($data['ai_analyze'] ?? false);
+        $aiMax = (int) ($data['ai_max'] ?? 10);
+        $aiMin = (int) ($data['ai_min_score'] ?? 50);
+        $schedule = function (Lead $lead) use (&$queued, &$aiFlagged, $autoCrawl, $aiWanted, $aiMax, $aiMin, $planner) {
             if ($autoCrawl && $lead->website_url) {
+                if ($aiWanted && $aiFlagged < $aiMax) {
+                    // Saved by $planner->queue() below together with the queue bookkeeping.
+                    $lead->source_metadata = array_merge($lead->source_metadata ?? [], ['ai_analysis' => ['enabled' => true, 'min_score' => $aiMin]]);
+                    $aiFlagged++;
+                }
                 // Stagger crawls (1 per 20 s) so a batch does not hit the queue or third-party sites at once.
                 $planner->queue($lead, $queued * 20);
                 $queued++;
             }
         };
 
-        if (in_array($data['mode'], ['places', 'both'], true)) {
+        if ($data['mode'] === 'places') {
             try {
                 $cc = $data['country_code'] ?? null;
                 $city = trim((string) ($data['city'] ?? ''));
@@ -147,6 +206,7 @@ class DiscoveryController extends Controller
                         'user_rating_count' => $item['rating_count'], 'maps_url' => $item['maps_url'],
                         'discovery_query' => $data['query'], 'fetched_at' => now()->toIso8601String(),
                         'google_expires_at' => $safe ? $expires : null,
+                        'crawl_engine' => $engine,
                     ], fn ($v) => $v !== null),
                 ]);
                 $created++;
@@ -168,7 +228,7 @@ class DiscoveryController extends Controller
                     'slug' => Str::slug($e['name'] ?: $e['domain']).'-'.Str::lower(Str::random(5)),
                     'website_url' => $e['url'], 'domain' => $e['domain'], 'source' => 'web_crawl', 'status' => 'new',
                     'country' => config('prospectai.default_country'),
-                    'source_metadata' => ['fetched_at' => now()->toIso8601String()],
+                    'source_metadata' => ['fetched_at' => now()->toIso8601String(), 'crawl_engine' => $engine, 'crawl_authorized_by' => $request->user()->id],
                 ]);
                 $created++;
                 $scorer->score($lead);
@@ -179,7 +239,8 @@ class DiscoveryController extends Controller
             }
         }
 
-        $msg = "{$created} lead baru disimpan".($skipped ? ", {$skipped} duplikat dilewati" : '').($queued ? ", {$queued} website dijadwalkan untuk audit" : '').'.';
+        $msg = "{$created} lead baru disimpan".($skipped ? ", {$skipped} duplikat dilewati" : '').($queued ? ", {$queued} website dijadwalkan untuk audit" : '')
+            .($aiFlagged ? ", {$aiFlagged} dianalisis AI setelah audit bila skornya ≥ {$aiMin}" : '').'.';
 
         return back()->with($created === 0 && $notes ? 'error' : 'success', trim($msg.' '.implode(' ', $notes)));
     }

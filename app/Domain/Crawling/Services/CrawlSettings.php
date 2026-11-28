@@ -9,6 +9,8 @@ class CrawlSettings
 {
     private const PREFIX = 'crawl.';
 
+    public const SOURCES = ['unaudited', 'stale'];
+
     /** @return array<string,mixed> */
     public function defaults(): array
     {
@@ -17,6 +19,8 @@ class CrawlSettings
             'per_run' => 10,           // max websites queued per run
             'per_day' => 30,           // max websites queued per calendar day (manual + automatic together)
             'min_score' => 0,          // only leads at or above this potential score are picked
+            'source' => 'unaudited',   // unaudited = never-audited sites · stale = already-audited sites due for a refresh
+            'recrawl_days' => 30,      // "stale" source: re-audit a site once its last audit is this many days old
         ];
     }
 
@@ -32,7 +36,11 @@ class CrawlSettings
             }
             $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
             if (is_array($decoded) && array_key_exists('value', $decoded)) {
-                $out[$name] = is_bool($out[$name]) ? (bool) $decoded['value'] : (int) $decoded['value'];
+                $out[$name] = match (true) {
+                    is_bool($out[$name]) => (bool) $decoded['value'],
+                    is_string($out[$name]) => in_array($decoded['value'], self::SOURCES, true) ? $decoded['value'] : $out[$name],
+                    default => (int) $decoded['value'],
+                };
             }
         }
 

@@ -1,22 +1,29 @@
-import { Link } from '@inertiajs/react';
+import { Link } from "@inertiajs/react";
 import {
     SidebarGroup,
     SidebarGroupLabel,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { useCurrentUrl } from '@/hooks/use-current-url';
-import type { NavItem } from '@/types';
+} from "@/components/ui/sidebar";
+import { useCurrentUrl } from "@/hooks/use-current-url";
+import type { NavItem } from "@/types";
 
 export function NavMain({
     items,
-    label = 'Platform',
+    label = "Platform",
 }: {
     items: NavItem[];
     label?: string;
 }) {
-    const { isCurrentUrl } = useCurrentUrl();
+    const { currentUrl } = useCurrentUrl();
+    // A section stays highlighted on its detail pages (/leads/2 → Leads). "/app" is a hub, so it only matches itself.
+    const isActive = (href: NavItem["href"]) => {
+        const h = typeof href === "string" ? href : (href.url ?? "");
+        const path = currentUrl.split("?")[0];
+
+        return path === h || path.startsWith(h + "/");
+    };
 
     return (
         <SidebarGroup className="px-2 py-1">
@@ -26,7 +33,7 @@ export function NavMain({
                     <SidebarMenuItem key={item.title}>
                         <SidebarMenuButton
                             asChild
-                            isActive={isCurrentUrl(item.href)}
+                            isActive={isActive(item.href)}
                             tooltip={{ children: item.title }}
                         >
                             <Link href={item.href} prefetch>

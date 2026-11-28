@@ -3,7 +3,6 @@
 namespace Tests\Feature\ProspectAI;
 
 use App\Domain\Sales\Services\SalesWorkspace;
-use App\Domain\Workflow\Services\PermissionGate;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -14,18 +13,22 @@ class ProspectAiSecurityContractTest extends TestCase
         $this->assertTrue(class_exists(SalesWorkspace::class));
     }
 
-    public function test_protected_application_routes_are_registered(): void
+    /** Every step of the flow is registered: find → audit → proposal → contact → close. */
+    public function test_flow_routes_are_registered(): void
     {
         foreach ([
-            'prospectai.dashboard', 'prospectai.intelligence', 'prospectai.workflows',
-            'prospectai.approvals', 'prospectai.governance', 'prospectai.prompts',
+            'overview', 'discovery.index', 'discovery.search', 'leads.index', 'leads.show', 'leads.crawl',
+            'leads.competitors.index', 'proposals.generate', 'proposals.upload', 'proposals.edit', 'sales.proposals.print',
+            'outreach.index', 'campaigns.index', 'sales.pipeline', 'sales.services.index', 'settings.prospectai',
         ] as $name) {
             $this->assertTrue(Route::has($name), "Expected named route [{$name}] to be registered.");
         }
     }
 
-    public function test_permission_gate_fails_closed_for_guest(): void
+    public function test_archived_automation_routes_are_gone(): void
     {
-        $this->assertFalse(app(PermissionGate::class)->allows(null, 'tenant-other', 'workflow.approve'));
+        foreach (['prospectai.dashboard', 'prospectai.workflows', 'prospectai.governance', 'crm.index', 'intelligence.index', 'sales.proposals.create'] as $name) {
+            $this->assertFalse(Route::has($name), "Archived route [{$name}] should not be registered.");
+        }
     }
 }

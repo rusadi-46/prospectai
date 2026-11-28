@@ -5,6 +5,7 @@ namespace App\Domain\Crawling\Services;
 use App\Domain\Crawling\Models\CrawlPage;
 use App\Domain\Crawling\Models\CrawlRun;
 use App\Domain\Leads\Models\Lead;
+use App\Support\Security\HostScope;
 use App\Support\Security\PublicUrlGuard;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -18,9 +19,12 @@ class SafeWebsiteCrawler
             throw new RuntimeException('Lead has no website URL.');
         }
 
+        // Fail fast: an unsafe start URL is rejected before any run record or network request exists.
+        $start = $this->validatePublicUrl($lead->website_url);
+
         $run = CrawlRun::create(['lead_id' => $lead->id, 'status' => 'running', 'started_at' => now()]);
         try {
-            $queue = [$lead->website_url];
+            $queue = [$start];
             $emails = [];
             $firstTitle = null;
             $seen = [];
@@ -34,15 +38,26 @@ class SafeWebsiteCrawler
                 }
                 $seen[$normalized] = true;
 
+                if (! app(RobotsGate::class)->allows($normalized)) {
+                    continue; // disallowed by the site's robots.txt
+                }
+
                 $response = $this->fetchWithoutAutomaticRedirects($normalized);
                 if ($response['status'] >= 300 && $response['status'] < 400 && $response['location']) {
                     $redirect = $this->absoluteUrl($normalized, $response['location']);
                     $this->validatePublicUrl($redirect);
+                    if (! HostScope::same($redirect, (string) $lead->website_url)) {
+                        continue; // never follow a redirect off the lead's own site
+                    }
                     if (count($seen) < $max) {
                         $queue[] = $redirect;
                     }
 
                     continue;
+                }
+
+                if (! $this->isHtml($response['content_type'])) {
+                    continue; // only parse HTML documents
                 }
 
                 $html = $response['body'];
@@ -68,24 +83,56 @@ class SafeWebsiteCrawler
                 usleep(350000);
             }
 
-            $run->update([
-                'status' => 'completed',
-                'pages_crawled' => count($seen),
-                'summary' => ['visited_urls' => array_keys($seen)],
-                'finished_at' => now(),
-            ]);
-            $lead->update(['last_crawled_at' => now()]);
-            // A lead created from a bare URL is named after its domain; use the site's own title once known.
-            if ($firstTitle && $lead->business_name === $lead->domain) {
-                $lead->update(['business_name' => Str::limit(trim(preg_split('/\s[|\-–—]\s/u', $firstTitle)[0]) ?: $lead->domain, 120, '')]);
-            }
-            $this->storeContacts($lead, $emails, $normalized ?? $lead->website_url);
+            $this->completeRun($run, $lead, array_keys($seen), $firstTitle, $emails, $normalized ?? $lead->website_url);
         } catch (\Throwable $e) {
             $run->update(['status' => 'failed', 'error_message' => Str::limit($e->getMessage(), 1000), 'finished_at' => now()]);
             throw $e;
         }
 
         return $run->fresh('pages');
+    }
+
+    /** Shared by every crawl engine: close the run, stamp the lead, adopt the site title as name, store contacts. */
+    public function completeRun(CrawlRun $run, Lead $lead, array $visitedUrls, ?string $firstTitle, array $emails, string $sourceUrl): void
+    {
+        $run->update([
+            'status' => 'completed',
+            'pages_crawled' => count($visitedUrls),
+            'summary' => ['visited_urls' => $visitedUrls],
+            'finished_at' => now(),
+        ]);
+        // A successful crawl clears the failed-attempt counter so a later refresh starts with a full allowance.
+        $meta = $lead->source_metadata ?? [];
+        unset($meta['crawl_attempts'], $meta['crawl_queued_at']);
+        $lead->update(['last_crawled_at' => now(), 'source_metadata' => $meta]);
+        // A lead created from a bare URL is named after its domain; use the site's own title once known.
+        if ($firstTitle && $lead->business_name === $lead->domain) {
+            $lead->update(['business_name' => Str::limit(trim(preg_split('/\s[|\-–—]\s/u', $firstTitle)[0]) ?: $lead->domain, 120, '')]);
+        }
+        $this->storeContacts($lead, $emails, $sourceUrl);
+        $this->storeReachability($lead, $run);
+    }
+
+    /** WhatsApp / phone / social profiles from the links saved for this run (works for both crawl engines). */
+    public function storeReachability(Lead $lead, CrawlRun $run): void
+    {
+        $links = (function () use ($run) {
+            foreach (CrawlPage::where('crawl_run_id', $run->id)->pluck('links') as $pageLinks) {
+                yield from (array) $pageLinks;
+            }
+        })();
+        $reach = ReachabilityExtractor::fromLinks($links);
+        if (! $reach['whatsapp'] && ! $reach['phone'] && $reach['socials'] === []) {
+            return;
+        }
+        $lead->refresh();
+        $meta = $lead->source_metadata ?? [];
+        $meta['reach'] = array_filter(['whatsapp' => $reach['whatsapp'], 'phone' => $reach['phone'], 'socials' => $reach['socials'] ?: null]);
+        $update = ['source_metadata' => $meta];
+        if (! $lead->phone && $reach['phone']) {
+            $update['phone'] = '+'.$reach['phone'];   // never overwrites a number from Google or typed by hand
+        }
+        $lead->update($update);
     }
 
     /** @var array<string, array<int, mixed>> validated URL => cURL options pinning DNS results */
@@ -130,7 +177,15 @@ class SafeWebsiteCrawler
             throw new RuntimeException('Response exceeds configured size limit.');
         }
 
-        return ['status' => $status, 'location' => $location, 'body' => $body];
+        return ['status' => $status, 'location' => $location, 'body' => $body, 'content_type' => (string) $response->header('Content-Type')];
+    }
+
+    /** Empty content-type is tolerated (some servers omit it); anything declared must be HTML/XHTML. */
+    public function isHtml(?string $contentType): bool
+    {
+        $ct = strtolower(trim((string) $contentType));
+
+        return $ct === '' || str_contains($ct, 'text/html') || str_contains($ct, 'application/xhtml');
     }
 
     private function absoluteUrl(string $base, ?string $target): ?string
@@ -200,7 +255,7 @@ class SafeWebsiteCrawler
     }
 
     /** Business e-mail addresses published on the lead's own public pages (mailto links and visible text). */
-    private function findEmails(string $html, string $text): array
+    public function findEmails(string $html, string $text): array
     {
         $found = [];
         if (preg_match_all('/mailto:([^"\'?\s<>]+)/i', $html, $m)) {
@@ -228,7 +283,7 @@ class SafeWebsiteCrawler
         return array_keys($clean);
     }
 
-    private function storeContacts(Lead $lead, array $emails, ?string $sourceUrl): void
+    public function storeContacts(Lead $lead, array $emails, ?string $sourceUrl): void
     {
         $emails = array_values(array_unique($emails));
         $domain = strtolower(preg_replace('/^www\./', '', (string) $lead->domain));
@@ -248,7 +303,7 @@ class SafeWebsiteCrawler
         }
     }
 
-    private function extract(string $url, int $status, string $html): array
+    public function extract(string $url, int $status, string $html): array
     {
         libxml_use_internal_errors(true);
         $dom = new \DOMDocument;
