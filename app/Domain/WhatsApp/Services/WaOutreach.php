@@ -156,6 +156,9 @@ class WaOutreach
             if (WaSuppression::where('phone', $message->phone)->exists()) {
                 throw new RuntimeException('Nomor ini ada di daftar jangan hubungi.');
             }
+            if (WaMessage::invalidPhones([$message->phone]) !== []) {
+                throw new RuntimeException(WaMessage::INVALID_REASON);
+            }
             $others = WaMessage::where('phone', $message->phone)->whereKeyNot($message->id)->whereIn('status', WaMessage::PENDING)->exists();
             if ($others) {
                 throw new RuntimeException('Masih ada pesan untuk nomor ini di antrean.');
@@ -297,8 +300,8 @@ class WaOutreach
         if ($recent) {
             return $recent->status === 'sent' ? 'Sudah dihubungi, masih dalam masa jeda' : 'Menunggu konfirmasi hasil kirim';
         }
-        if ($past->first()?->status === 'no_wa') {
-            return 'Nomor tidak terdaftar di WhatsApp';
+        if ($past->first(fn (WaMessage $m) => in_array($m->status, WaMessage::CONCLUSIVE, true))?->status === 'no_wa') {
+            return WaMessage::INVALID_REASON;
         }
 
         return null;

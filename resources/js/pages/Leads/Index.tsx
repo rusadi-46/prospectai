@@ -16,6 +16,7 @@ import {
 } from '@/components/prospectai/ui';
 import { ConfirmDialog } from '@/components/prospectai/confirm-dialog';
 import { LeadFormDialog } from '@/components/prospectai/lead-form';
+import { WaInvalidBadge } from '@/components/prospectai/whatsapp';
 
 type Lead = {
     id: number;
@@ -32,6 +33,7 @@ type Lead = {
     status: string;
     last_crawled_at: string | null;
     source_metadata: { user_rating_count?: number | null; crawl_engine?: string } | null;
+    wa_invalid: boolean;
 };
 type Filters = {
     search?: string;
@@ -259,6 +261,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                                 </span>
                                             )}
                                             <StatusPill status={l.status} />
+                                            {l.wa_invalid && <WaInvalidBadge />}
                                         </div>
                                     </Link>
                                 </li>
@@ -339,6 +342,11 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                                             </td>
                                             <td className="px-5 py-4 text-[0.8125rem] text-muted-foreground">
                                                 {l.phone ?? '—'}
+                                                {l.wa_invalid && (
+                                                    <span className="mt-1 block">
+                                                        <WaInvalidBadge />
+                                                    </span>
+                                                )}
                                                 {l.email && (
                                                     <span className="block truncate">
                                                         {l.email}

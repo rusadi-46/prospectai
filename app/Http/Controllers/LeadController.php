@@ -7,6 +7,7 @@ use App\Domain\Crawling\Services\AutoCrawlPlanner;
 use App\Domain\CRM\Models\CrmActivity;
 use App\Domain\Leads\Models\Lead;
 use App\Domain\Leads\Services\ProspectFitScorer;
+use App\Domain\WhatsApp\Models\WaMessage;
 use App\Domain\WhatsApp\Services\WaImages;
 use App\Domain\WhatsApp\Services\WaNumber;
 use App\Domain\WhatsApp\Services\WaOutreach;
@@ -36,6 +37,9 @@ class LeadController extends Controller
             ->when($sort === 'name', fn ($q) => $q->orderBy('business_name'))
             ->paginate(15, ['id', 'business_name', 'category', 'city', 'address', 'website_url', 'phone', 'email', 'business_rating', 'lead_score', 'score_band', 'status', 'last_crawled_at', 'source_metadata'])
             ->withQueryString();
+        $numbers = $leads->getCollection()->mapWithKeys(fn (Lead $l) => [$l->id => WaNumber::forLead($l)['number'] ?? null]);
+        $invalid = array_flip(WaMessage::invalidPhones($numbers->filter()->values()->all()));
+        $leads->through(fn (Lead $l) => $l->toArray() + ['wa_invalid' => isset($invalid[(string) $numbers[$l->id]])]);
 
         return Inertia::render('Leads/Index', [
             'leads' => $leads,
@@ -117,7 +121,7 @@ class LeadController extends Controller
     /**
      * Nomor, penghalang, dan pesan jadi per template untuk dialog kirim WhatsApp; null bila lead tidak punya nomor.
      *
-     * @return array{phone:string,mode:string,blocked:?string,templates:list<array{key:string,label:string,image:?string,message:string,missing:list<string>}>}|null
+     * @return array{phone:string,mode:string,blocked:?string,invalid:bool,templates:list<array{key:string,label:string,image:?string,message:string,missing:list<string>}>}|null
      */
     private function whatsapp(Lead $lead, User $user): ?array
     {
@@ -134,6 +138,7 @@ class LeadController extends Controller
             'phone' => $target['number'],
             'mode' => app(WaSettings::class)->activeMode(),
             'blocked' => $outreach->blockReason($target['number']),
+            'invalid' => WaMessage::invalidPhones([$target['number']]) !== [],
             'templates' => array_map(
                 fn (array $t) => ['key' => $t['key'], 'label' => $t['label'], 'image' => $images->url($images->path($t['key']))] + $templates->render($t['text'], $lead, $user->name),
                 array_values(array_filter($templates->all(), fn (array $t) => in_array($t['key'], $applicable, true))),
