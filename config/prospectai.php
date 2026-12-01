@@ -24,6 +24,11 @@ return [
         'phone' => env('PROSPECTAI_COMPANY_PHONE'),
         'website' => env('PROSPECTAI_COMPANY_WEBSITE'),
     ],
+    // WhatsApp outreach (settings are edited in the app under WhatsApp → Pengaturan).
+    'whatsapp' => [
+        // Allow a gateway on the local/private network (self-hosted WAHA). Default: public addresses only.
+        'allow_private_gateway' => (bool) env('PROSPECTAI_WA_ALLOW_PRIVATE_GATEWAY', false),
+    ],
     'queues' => [
         'crawling' => env('PROSPECTAI_QUEUE_CRAWLING', 'default'),
         'auditing' => env('PROSPECTAI_QUEUE_AUDITING', 'default'),

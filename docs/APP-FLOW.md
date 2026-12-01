@@ -196,6 +196,36 @@ Untuk outreach berurutan ke banyak penerima. Kampanye dimulai sebagai **draf**; 
 diaktifkan **dan** setiap pesan disetujui satu per satu. Penerima ditambahkan dari lead, urutan langkah (sequence) disusun,
 balasan dicatat lalu diklasifikasikan. Maks. 250 penerima per kampanye (`PROSPECTAI_CAMPAIGN_MAX_RECIPIENTS`).
 
+### 2.7a WhatsApp (`/whatsapp`)
+
+Pesan pendekatan marketing ke calon klien, satu per satu (halaman ini atau tombol **WhatsApp** di detail lead) maupun massal.
+
+| Mode (Pengaturan) | Cara kirim | Massal |
+|---|---|---|
+| **Manual** (bawaan) | Membuka `wa.me` berisi teks siap kirim; Anda menekan kirim lalu mengonfirmasi hasilnya. | Tidak |
+| **Gateway** | HTTP API pilihan Anda (contoh Fonnte/WAHA), lewat `SendWaMessageJob` di queue. | Ya |
+| **Ekstensi browser** | Folder `wa-browser-extension/`, diunduh sebagai zip dari Pengaturan; mengirim lewat WhatsApp Web. API `/api/wa-browser/*` dengan header `X-WA-Token`. | Ya |
+
+- **Template:** Perkenalan, Belum punya website, Hasil cek website, Kirim tautan proposal, Follow-up. Bisa diedit.
+  Placeholder hanya diisi dari data tersimpan; lead yang datanya kosong dilewati.
+- **Lampiran gambar:** satu gambar per template (JPG/PNG/WebP, maks. 2 MB), teks pesan menjadi keterangannya.
+  Disimpan privat di `storage/app/private/wa-images`; gateway dan ekstensi mengunduhnya lewat tautan bertanda tangan
+  `/api/wa-media/*` (berlaku 24 jam). Mode manual tidak bisa membawa gambar (unduh lalu lampirkan sendiri).
+  Mode Gateway butuh **Body pesan bergambar** dan `APP_URL` yang bisa diakses gateway; tanpa itu pengiriman ditolak,
+  bukan dikirim sebagai teks saja. Setelah memperbarui aplikasi, unduh ulang ekstensi (versi 1.1.0).
+- **Nomor:** dari form audit gratis, tautan WhatsApp di website, lalu telepon lead (hanya seluler 08…/628…).
+- **Aturan kirim:** daftar **jangan hubungi**, masa jeda per nomor (bawaan 14 hari), batas harian otomatis (bawaan 30),
+  jeda acak 60–150 detik, satu pesan per nomor dalam satu kiriman massal. Template perkenalan tidak dikirim ulang
+  ke nomor yang sudah pernah dikirimi.
+- Pesan berstatus **Terkirim** mencatat aktivitas lead dan mengubah status menjadi `Dihubungi`.
+- Balasan WhatsApp (termasuk `STOP`) **tidak terbaca otomatis**; blokir nomornya dari halaman Kirim atau Riwayat.
+- Tombol WhatsApp di halaman Proposal dan tautan nomor di kartu Kontak hanya membuka chat; keduanya tidak tercatat
+  dan tidak memeriksa daftar jangan hubungi.
+- Risiko: pengiriman otomatis lewat WhatsApp Web atau gateway tidak resmi melanggar ketentuan WhatsApp dan bisa membuat
+  nomor diblokir. Pakai nomor khusus dan volume kecil.
+- Mode Gateway butuh `QUEUE_CONNECTION` selain `sync` dan worker aktif. Gateway di jaringan lokal ditolak kecuali
+  `PROSPECTAI_WA_ALLOW_PRIVATE_GATEWAY=true`.
+
 ### 2.8 Pipeline penjualan (`/sales/pipeline`)
 
 Papan deal per tahap: Terkualifikasi → Discovery → Proposal → Negosiasi → Menang / Gagal. Menampilkan pipeline terbuka,
@@ -281,6 +311,7 @@ Otomatis dibaca lintas proses). Setelah mengubah kode job, jalankan `php artisan
 | `PROSPECTAI_SPATIE_CONCURRENCY`, `_MAX_DEPTH`, `_DELAY_MS`, `_TIME_LIMIT` | Penyetelan mesin Spatie. |
 | `upload_max_filesize`, `post_max_size` (php.ini) | Batas unggah proposal; naikkan bila PDF Anda > 2 MB. |
 | `PROSPECTAI_CRAWL_USER_AGENT` | Cantumkan kontak yang benar agar pemilik situs bisa menghubungi Anda. |
+| `PROSPECTAI_WA_ALLOW_PRIVATE_GATEWAY` | `true` mengizinkan gateway WhatsApp di jaringan lokal (mis. WAHA self-hosted). Default `false`. |
 | `MAIL_MAILER` + kredensial SMTP | Pengiriman email. `log` = tidak benar-benar terkirim. |
 | `PROSPECTAI_INBOUND_WEBHOOK_SECRET` | Rahasia HMAC webhook balasan masuk. |
 | `PROSPECTAI_DEFAULT_COUNTRY` | Negara bawaan lead (default Indonesia). |
@@ -307,6 +338,7 @@ Semua rute aplikasi ada di **satu file**, `routes/prospectai.php`, dikelompokkan
 | Penawaran | Proposals | `/proposals`, `/proposals/{id}`, `/proposals/{id}/edit`, `/sales/proposals/{id}/print` | AI / manual / unggah, edit, setujui, cetak |
 | | Services & harga | `/sales/services` | Katalog layanan dan harga (sumber harga proposal) |
 | Follow-up | Outreach | `/outreach` | Setujui draft, kirim |
+| | WhatsApp | `/whatsapp`, `/whatsapp/history`, `/whatsapp/settings` | Kirim satuan/massal, riwayat, jangan hubungi, mode kirim |
 | | Campaigns | `/campaigns`, `/campaigns/{id}` | Urutan email, persetujuan per pesan |
 | | Pipeline | `/sales/pipeline` | Deal, aktivitas, tugas |
 | Bawah | Queue | `/queue` | Job gagal, ulangi |
@@ -324,6 +356,7 @@ Semua rute aplikasi ada di **satu file**, `routes/prospectai.php`, dikelompokkan
 | Intelijen | `lead_technology_profiles`, `opportunity_analyses`, `opportunity_recommendations`, `lead_intelligence_scores` |
 | Kompetitor | `competitor_sites`, `competitor_snapshots`, `competitor_ai_insights` |
 | Penjualan | `sales_deals`, `sales_tasks`, `service_catalog`, `proposals`, `proposal_items` |
+| WhatsApp | `wa_messages` (antrean + riwayat, termasuk `media_path`), `wa_suppressions` (jangan hubungi) |
 | Outreach & kampanye | `outreach_messages`, `email_suppressions`, `email_campaigns`, `email_campaign_steps`, `email_campaign_recipients`, `email_campaign_replies` |
 | AI | `ai_usage_windows` (jendela 5 jam & mingguan yang dibatasi), `ai_usage_monthly` (total per bulan), `ai_usage_profiles` (per profil, mis. `cli:claude-personal`), `opportunity_analyses` |
 | Diarsipkan (tabel dibiarkan, tidak dipakai kode) | `ai_usage_events`, `ai_guardrail_events`, `prospectai_prompt_versions`, `prospectai_workspace_budgets`, `prospectai_workflows*`, `prospectai_permissions`, `prospectai_user_permissions` |

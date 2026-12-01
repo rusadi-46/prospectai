@@ -1,4 +1,5 @@
 import { Link } from "@inertiajs/react";
+import type { MouseEvent } from "react";
 import {
     Activity,
     FileText,
@@ -6,6 +7,7 @@ import {
     LayoutDashboard,
     Mail,
     Megaphone,
+    MessageCircle,
     Search,
     Settings2,
     SquareKanban,
@@ -25,6 +27,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from "@/components/ui/sidebar";
 import type { NavItem } from "@/types";
 
@@ -49,6 +52,7 @@ const groups: { label: string; items: NavItem[] }[] = [
         label: "Follow-up",
         items: [
             { title: "Outreach", href: "/outreach", icon: Mail },
+            { title: "WhatsApp", href: "/whatsapp", icon: MessageCircle },
             { title: "Campaigns", href: "/campaigns", icon: Megaphone },
             { title: "Pipeline", href: "/sales/pipeline", icon: SquareKanban },
         ],
@@ -62,9 +66,15 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
+    const { setOpenMobile } = useSidebar();
+    // Di layar kecil menu menutupi halaman, jadi ditutup begitu sebuah tautan dipilih (termasuk dari menu pengguna).
+    const closeOnLink = (e: MouseEvent) => {
+        if ((e.target as Element).closest("a[href]")) setOpenMobile(false);
+    };
+
     return (
         <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+            <SidebarHeader onClick={closeOnLink}>
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
@@ -76,13 +86,13 @@ export function AppSidebar() {
                 </SidebarMenu>
             </SidebarHeader>
 
-            <SidebarContent>
+            <SidebarContent onClick={closeOnLink}>
                 {groups.map((g) => (
                     <NavMain key={g.label} label={g.label} items={g.items} />
                 ))}
             </SidebarContent>
 
-            <SidebarFooter>
+            <SidebarFooter onClick={closeOnLink}>
                 <NavFooter items={footerNavItems} className="mt-auto" />
                 <div className="px-2 group-data-[collapsible=icon]:hidden">
                     <LanguageSwitcher />

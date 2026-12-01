@@ -29,8 +29,9 @@ import {
     field,
     rupiah,
     statusLabel,
-    whatsappUrl,
 } from "@/components/prospectai/ui";
+import { WaSendDialog } from "@/components/prospectai/whatsapp";
+import type { WaTarget } from "@/components/prospectai/whatsapp";
 
 type Finding = {
     id: number;
@@ -102,7 +103,7 @@ type Props = {
     lead: Lead;
     recommendations: Rec[];
     statuses: string[];
-    outreach: { problems: string[]; proposal_url: string | null };
+    whatsapp: Omit<WaTarget, "leadId" | "name"> | null;
     proposalAi: {
         mode: "ai" | "template";
         label: string;
@@ -131,8 +132,9 @@ export default function Show({
     recommendations,
     statuses,
     proposalAi,
-    outreach,
+    whatsapp,
 }: Props) {
+    const [waOpen, setWaOpen] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
     const [editOpen, setEditOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
@@ -159,24 +161,6 @@ export default function Show({
               )
               .slice(0, 8)
         : [];
-    const site = lead.website_url
-        ?.replace(/^https?:\/\//, "")
-        .replace(/\/$/, "");
-    const issues = outreach.problems.map((p) => p.toLowerCase());
-    // Short, specific, low-pressure: who we are not needed here, the observation is the hook.
-    const pitch = outreach.proposal_url
-        ? `Halo, kami sudah menyiapkan proposal singkat untuk ${lead.business_name}: ${outreach.proposal_url}\nSilakan dibaca. Bapak/Ibu bisa langsung memberi tanggapan dari halaman itu, atau balas pesan ini.`
-        : `Halo, saya sempat mengecek ${site ? `website ${site}` : `profil online ${lead.business_name}`}. ${
-              issues.length
-                  ? `Ada beberapa hal yang bisa diperbaiki, misalnya ${issues.join(" dan ")}.`
-                  : site
-                    ? "Ada beberapa peluang perbaikan yang bisa membantu mendatangkan lebih banyak pelanggan."
-                    : "Saya belum menemukan website resminya."
-          } Boleh saya kirimkan ringkasan hasil pemeriksaannya? Gratis, tanpa kewajiban.`;
-    const wa = whatsappUrl(
-        lead.source_metadata?.reach?.whatsapp ?? lead.phone,
-        pitch,
-    );
     const socials = lead.source_metadata?.reach?.socials ?? {};
     const inbound = lead.source_metadata?.inbound;
     const reasons = lead.source_metadata?.fit_reasons ?? [];
@@ -198,16 +182,14 @@ export default function Show({
                     }
                     actions={
                         <>
-                            {wa && (
-                                <a
-                                    href={wa}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                            {whatsapp && (
+                                <button
                                     className={btn("primary")}
+                                    onClick={() => setWaOpen(true)}
                                 >
                                     <MessageCircle className="size-4" />{" "}
                                     WhatsApp
-                                </a>
+                                </button>
                             )}
                             <button
                                 className={btn("ghost")}
@@ -225,7 +207,7 @@ export default function Show({
                     }
                 />
 
-                <div className="grid gap-6 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <div className="space-y-6 lg:col-span-2">
                         <Card
                             title="Skor kecocokan"
@@ -268,7 +250,7 @@ export default function Show({
                             title="Audit website"
                             action={
                                 lead.website_url && (
-                                    <span className="flex gap-2">
+                                    <span className="flex flex-wrap gap-2">
                                         {audit && (
                                             <Link
                                                 href={`/leads/${lead.id}/competitors`}
@@ -412,7 +394,7 @@ export default function Show({
                                             </button>
                                         ))}
                                     </div>
-                                    <div className="grid gap-2 sm:grid-cols-3">
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                         <button
                                             className="flex flex-col items-start gap-1 rounded-lg border p-3 text-left text-sm hover:bg-accent/50 disabled:opacity-50"
                                             disabled={
@@ -655,10 +637,11 @@ export default function Show({
                                         </li>
                                     )}
                             </ul>
-                            {wa && (
+                            {whatsapp && (
                                 <p className="mt-3 text-xs text-muted-foreground">
-                                    Tombol WhatsApp hanya membuka chat dengan
-                                    teks siap kirim; Anda yang menekan kirim.
+                                    {whatsapp.mode === "manual"
+                                        ? "Tombol WhatsApp membuka chat dengan teks siap kirim; Anda yang menekan kirim."
+                                        : "Tombol WhatsApp memasukkan pesan ke antrean pengiriman."}
                                 </p>
                             )}
                         </Card>
@@ -705,6 +688,16 @@ export default function Show({
                         </Card>
                     </div>
                 </div>
+                {whatsapp && waOpen && (
+                    <WaSendDialog
+                        target={{
+                            ...whatsapp,
+                            leadId: lead.id,
+                            name: lead.business_name,
+                        }}
+                        onClose={() => setWaOpen(false)}
+                    />
+                )}
                 <LeadFormDialog
                     open={editOpen}
                     onOpenChange={setEditOpen}

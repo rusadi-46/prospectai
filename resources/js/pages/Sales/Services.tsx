@@ -165,36 +165,42 @@ export default function Services({ services, currency }: { services: Service[]; 
                             <table className="w-full text-left text-[0.9rem]">
                                 <thead className="eyebrow border-b bg-muted/40">
                                     <tr>
-                                        <th className="px-5 py-3 font-semibold">Service</th>
-                                        <th className="px-5 py-3 font-semibold">Category</th>
-                                        <th className="px-5 py-3 font-semibold">Billing</th>
-                                        <th className="px-5 py-3 text-right font-semibold">Default price</th>
-                                        <th className="px-5 py-3 font-semibold">Status</th>
-                                        <th className="w-28 px-3 py-3 text-right font-semibold">Aksi</th>
+                                        <th className="px-3 py-3 font-semibold sm:px-5">Service</th>
+                                        <th className="hidden px-5 py-3 font-semibold sm:table-cell">Category</th>
+                                        <th className="hidden px-5 py-3 font-semibold sm:table-cell">Billing</th>
+                                        <th className="px-2 py-3 text-right font-semibold sm:px-5">Default price</th>
+                                        <th className="hidden px-5 py-3 font-semibold sm:table-cell">Status</th>
+                                        <th className="px-2 py-3 text-right font-semibold sm:w-28 sm:px-3">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {services.map((s) => (
                                         <tr key={s.id} className={s.is_active ? 'hover:bg-muted/30' : 'bg-muted/20 text-muted-foreground'}>
-                                            <td className="px-5 py-4">
+                                            <td className="px-3 py-4 sm:px-5">
                                                 <div className="font-medium">{s.name}</div>
-                                                <div className="text-xs text-muted-foreground">{s.code}</div>
+                                                <div className="text-xs break-all text-muted-foreground">{s.code}</div>
+                                                {/* Layar kecil: kolom yang disembunyikan diringkas di bawah nama. */}
+                                                <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground sm:hidden">
+                                                    {s.category && <span>{s.category}</span>}
+                                                    <span className="capitalize">{s.billing_type}</span>
+                                                    <span>{s.is_active ? 'Active' : 'Archived'}</span>
+                                                </div>
                                             </td>
-                                            <td className="px-5 py-4">{s.category || '—'}</td>
-                                            <td className="px-5 py-4 capitalize">{s.billing_type}</td>
-                                            <td className="px-5 py-4 text-right tabular-nums">{rupiah(s.default_price)}</td>
-                                            <td className="px-5 py-4">{s.is_active ? 'Active' : 'Archived'}</td>
-                                            <td className="px-3 py-4">
-                                                <div className="flex justify-end gap-1">
-                                                    <button type="button" title="Edit layanan" aria-label={`Edit ${s.name}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setDialog({ open: true, service: s })}>
+                                            <td className="hidden px-5 py-4 sm:table-cell">{s.category || '—'}</td>
+                                            <td className="hidden px-5 py-4 capitalize sm:table-cell">{s.billing_type}</td>
+                                            <td className="px-2 py-4 text-right whitespace-nowrap tabular-nums sm:px-5">{rupiah(s.default_price)}</td>
+                                            <td className="hidden px-5 py-4 sm:table-cell">{s.is_active ? 'Active' : 'Archived'}</td>
+                                            <td className="px-2 py-4 sm:px-3">
+                                                <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                                                    <button type="button" title="Edit layanan" aria-label={`Edit ${s.name}`} className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setDialog({ open: true, service: s })}>
                                                         <Pencil className="size-4" />
                                                     </button>
                                                     {s.is_active ? (
-                                                        <button type="button" title="Arsipkan" aria-label={`Arsipkan ${s.name}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setArchiving(s)}>
+                                                        <button type="button" title="Arsipkan" aria-label={`Arsipkan ${s.name}`} className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setArchiving(s)}>
                                                             <Archive className="size-4" />
                                                         </button>
                                                     ) : (
-                                                        <button type="button" title="Aktifkan kembali" aria-label={`Aktifkan ${s.name}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => router.patch(`/sales/services/${s.id}`, { is_active: true }, { preserveScroll: true })}>
+                                                        <button type="button" title="Aktifkan kembali" aria-label={`Aktifkan ${s.name}`} className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => router.patch(`/sales/services/${s.id}`, { is_active: true }, { preserveScroll: true })}>
                                                             <ArchiveRestore className="size-4" />
                                                         </button>
                                                     )}

@@ -69,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('discovery', fn (Request $r) => Limit::perMinute(10)->by('discovery:'.$by($r)));
         RateLimiter::for('crawl', fn (Request $r) => [Limit::perMinute(20)->by('crawl:'.$by($r)), Limit::perHour(200)->by('crawl-h:'.$by($r))]);
         RateLimiter::for('upload', fn (Request $r) => Limit::perMinute(10)->by('upload:'.$by($r)));
+        RateLimiter::for('whatsapp', fn (Request $r) => Limit::perMinute(30)->by('whatsapp:'.$by($r)));
         // Public free-audit form: per visitor and a global daily ceiling, so the crawler cannot be used as a free proxy.
         RateLimiter::for('free-audit', fn (Request $r) => [
             Limit::perHour(3)->by('free-audit:'.$r->ip()),

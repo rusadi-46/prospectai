@@ -7,8 +7,12 @@ use App\Domain\Crawling\Services\AutoCrawlPlanner;
 use App\Domain\CRM\Models\CrmActivity;
 use App\Domain\Leads\Models\Lead;
 use App\Domain\Leads\Services\ProspectFitScorer;
-use App\Domain\Proposals\Models\Proposal;
-use App\Domain\Proposals\Services\ProposalTemplateBuilder;
+use App\Domain\WhatsApp\Services\WaImages;
+use App\Domain\WhatsApp\Services\WaNumber;
+use App\Domain\WhatsApp\Services\WaOutreach;
+use App\Domain\WhatsApp\Services\WaSettings;
+use App\Domain\WhatsApp\Services\WaTemplates;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -96,7 +100,7 @@ class LeadController extends Controller
         return redirect()->route('leads.index')->with('success', 'Lead dihapus.');
     }
 
-    public function show(Lead $lead)
+    public function show(Request $request, Lead $lead)
     {
         $lead->load(['contacts', 'audits.findings', 'proposals', 'activities' => fn ($q) => $q->latest('occurred_at')->limit(20)]);
 
@@ -106,14 +110,35 @@ class LeadController extends Controller
             'statuses' => self::STATUSES,
             // So the "Buat proposal" button can say up front whether Claude writes the letter or the template is used.
             'proposalAi' => app(BusinessAnalysisManager::class)->readiness(),
-            // WhatsApp opener: the two main problems in plain Indonesian (same wording as the proposal) + the online proposal link.
-            'outreach' => [
-                'problems' => $lead->website_url && $lead->audits->isNotEmpty()
-                    ? array_column(array_slice(app(ProposalTemplateBuilder::class)->build($lead, 'id')['content']['problems'] ?? [], 0, 2), 'title')
-                    : [],
-                'proposal_url' => Proposal::where('lead_id', $lead->id)->whereNotNull('share_token')->latest('id')->first()?->shareUrl(),
-            ],
+            'whatsapp' => $this->whatsapp($lead, $request->user()),
         ]);
+    }
+
+    /**
+     * Nomor, penghalang, dan pesan jadi per template untuk dialog kirim WhatsApp; null bila lead tidak punya nomor.
+     *
+     * @return array{phone:string,mode:string,blocked:?string,templates:list<array{key:string,label:string,image:?string,message:string,missing:list<string>}>}|null
+     */
+    private function whatsapp(Lead $lead, User $user): ?array
+    {
+        $target = WaNumber::forLead($lead);
+        if (! $target) {
+            return null;
+        }
+        $templates = app(WaTemplates::class);
+        $outreach = app(WaOutreach::class);
+        $images = app(WaImages::class);
+        $applicable = $outreach->applicableTemplates($lead, $target['number']);
+
+        return [
+            'phone' => $target['number'],
+            'mode' => app(WaSettings::class)->activeMode(),
+            'blocked' => $outreach->blockReason($target['number']),
+            'templates' => array_map(
+                fn (array $t) => ['key' => $t['key'], 'label' => $t['label'], 'image' => $images->url($images->path($t['key']))] + $templates->render($t['text'], $lead, $user->name),
+                array_values(array_filter($templates->all(), fn (array $t) => in_array($t['key'], $applicable, true))),
+            ),
+        ];
     }
 
     public function crawl(Lead $lead, AutoCrawlPlanner $planner)

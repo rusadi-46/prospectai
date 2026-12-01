@@ -135,14 +135,14 @@ export default function Index({
                         </button>
                     </form>
                 )}
-                <div className="overflow-hidden rounded-2xl border bg-card">
+                <div className="overflow-x-auto rounded-2xl border bg-card">
                     <table className="w-full text-left text-sm">
                         <thead className="bg-muted/60">
                             <tr>
                                 <th className="p-3">Campaign</th>
                                 <th className="p-3">Recipients</th>
                                 <th className="p-3">Status</th>
-                                <th className="p-3">Created</th>
+                                <th className="hidden p-3 sm:table-cell">Created</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -165,7 +165,7 @@ export default function Index({
                                     <td className="p-3 capitalize">
                                         {c.status}
                                     </td>
-                                    <td className="p-3">
+                                    <td className="hidden p-3 sm:table-cell">
                                         {new Date(
                                             c.created_at,
                                         ).toLocaleDateString()}

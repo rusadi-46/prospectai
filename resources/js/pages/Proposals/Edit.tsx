@@ -112,12 +112,12 @@ function RowsEditor({
             </legend>
             {rows.map((r, i) => (
                 <div key={i} className="space-y-2 rounded-lg border p-3">
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                         <span className="flex size-6 shrink-0 items-center justify-center self-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                             {i + 1}
                         </span>
                         <input
-                            className={field}
+                            className={cn(field, "min-w-0 flex-1")}
                             placeholder="Judul singkat"
                             value={r.title}
                             onChange={(e) => set(i, { title: e.target.value })}
@@ -125,7 +125,11 @@ function RowsEditor({
                         {noteKey === "impact" && (
                             <select
                                 aria-label="Dampak"
-                                className={field + " w-32 shrink-0"}
+                                className={cn(
+                                    field,
+                                    // Di ponsel pindah ke baris sendiri agar judul tidak terjepit.
+                                    "order-last sm:order-none sm:w-40 sm:shrink-0",
+                                )}
                                 value={r.severity ?? "medium"}
                                 onChange={(e) =>
                                     set(i, {

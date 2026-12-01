@@ -22,6 +22,10 @@ use App\Http\Controllers\SalesProposalController;
 use App\Http\Controllers\ServiceCatalogController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\Webhooks\InboundReplyWebhookController;
+use App\Http\Controllers\WhatsApp\WaBrowserApiController;
+use App\Http\Controllers\WhatsApp\WaImageController;
+use App\Http\Controllers\WhatsApp\WaOutreachController;
+use App\Http\Controllers\WhatsApp\WaSettingsController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -89,6 +93,28 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('/{campaign}', [CampaignController::class, 'destroy'])->name('destroy');
     });
 
+    // WhatsApp outreach: one lead or many, with templates, history, and the do-not-contact list.
+    Route::prefix('whatsapp')->name('whatsapp.')->group(function () {
+        Route::get('/', [WaOutreachController::class, 'index'])->name('index');
+        Route::post('/messages', [WaOutreachController::class, 'store'])->middleware('throttle:whatsapp')->name('messages.store');
+        Route::post('/bulk', [WaOutreachController::class, 'bulk'])->middleware('throttle:whatsapp')->name('bulk');
+        Route::patch('/messages/{waMessage}', [WaOutreachController::class, 'status'])->name('messages.status');
+        Route::post('/messages/{waMessage}/retry', [WaOutreachController::class, 'retry'])->middleware('throttle:whatsapp')->name('messages.retry');
+        Route::delete('/queue', [WaOutreachController::class, 'cancelQueued'])->name('queue.cancel');
+        Route::get('/history', [WaOutreachController::class, 'history'])->name('history');
+        Route::post('/suppressions', [WaOutreachController::class, 'suppress'])->name('suppressions.store');
+        Route::delete('/suppressions/{suppression}', [WaOutreachController::class, 'unsuppress'])->name('suppressions.destroy');
+        Route::put('/templates/{key}', [WaOutreachController::class, 'saveTemplate'])->name('templates.update');
+        Route::delete('/templates/{key}', [WaOutreachController::class, 'resetTemplate'])->name('templates.reset');
+        Route::post('/templates/{key}/image', [WaImageController::class, 'store'])->middleware('throttle:upload')->name('templates.image.store');
+        Route::delete('/templates/{key}/image', [WaImageController::class, 'destroy'])->name('templates.image.destroy');
+        Route::get('/settings', [WaSettingsController::class, 'index'])->name('settings');
+        Route::put('/settings', [WaSettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/test', [WaSettingsController::class, 'test'])->middleware('throttle:whatsapp')->name('settings.test');
+        Route::post('/settings/browser-token', [WaSettingsController::class, 'regenerateToken'])->name('settings.token');
+        Route::get('/extension/{browser}', [WaSettingsController::class, 'extension'])->name('extension');
+    });
+
     // 5. Close: deal pipeline, price catalogue, proposal print view and status.
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('/pipeline', [SalesPipelineController::class, 'index'])->name('pipeline');
@@ -132,3 +158,16 @@ Route::post('/api/webhooks/prospectai/inbound', InboundReplyWebhookController::c
     ->withoutMiddleware([ValidateCsrfToken::class])
     ->middleware(['throttle:30,1'])
     ->name('prospectai.webhooks.inbound');
+
+// WhatsApp browser extension (authenticated by the X-WA-Token header; no session, cookies, or CSRF).
+Route::prefix('api/wa-browser')->name('api.wa-browser.')->withoutMiddleware(['web'])->middleware('throttle:60,1')->group(function () {
+    Route::get('/next', [WaBrowserApiController::class, 'next'])->name('next');
+    Route::post('/result', [WaBrowserApiController::class, 'result'])->name('result');
+});
+
+// WhatsApp template images: no login (gateways and the extension download them), signed expiring links only.
+Route::get('/api/wa-media/{file}', [WaImageController::class, 'show'])
+    ->where('file', '[A-Za-z0-9]{40}\.(jpg|jpeg|png|webp)')
+    ->withoutMiddleware(['web'])
+    ->middleware(['signed:relative', 'throttle:120,1'])
+    ->name('api.wa-media');

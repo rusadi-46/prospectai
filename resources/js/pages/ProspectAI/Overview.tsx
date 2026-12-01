@@ -180,7 +180,7 @@ export default function Overview({
                     </h1>
                 </header>
 
-                <section className="relative grid overflow-hidden rounded-2xl border border-brand/15 bg-hero text-hero-foreground lg:grid-cols-[1.25fr_1fr]">
+                <section className="relative grid grid-cols-1 overflow-hidden rounded-2xl border border-brand/15 bg-hero text-hero-foreground lg:grid-cols-[1.25fr_1fr]">
                     <div
                         aria-hidden
                         className="pointer-events-none absolute -top-24 -right-16 size-80 rounded-full bg-brand/15 blur-3xl"
@@ -268,7 +268,7 @@ export default function Overview({
                     </div>
                 </section>
 
-                <ol className="grid gap-px overflow-hidden rounded-xl border border-border/80 bg-border/80 md:grid-cols-3">
+                <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border/80 bg-border/80 md:grid-cols-3">
                     {steps.map((st) => (
                         <li key={st.n} className="flex gap-4 bg-card p-5">
                             <span
@@ -319,7 +319,7 @@ export default function Overview({
                 </StatStrip>
 
                 {(followUps.length > 0 || clientActivity.length > 0) && (
-                    <div className="grid gap-6 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         <Card
                             title={`Follow-up hari ini · ${followUps.length}`}
                         >
@@ -408,7 +408,7 @@ export default function Overview({
                     </div>
                 )}
 
-                <div className="grid gap-6 lg:grid-cols-5">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
                     <Card
                         className="lg:col-span-3"
                         title="Prospek teratas untuk dihubungi"
@@ -501,7 +501,7 @@ export default function Overview({
                     <Card
                         title={`Persiapan · ${readiness.length - pending.length} dari ${readiness.length} siap`}
                     >
-                        <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                        <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
                             {readiness.map((r) => (
                                 <li
                                     key={r.key}

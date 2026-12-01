@@ -120,7 +120,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
         options: [string, string][],
         label: string,
     ) => (
-        <div className="min-w-[11rem] sm:w-auto">
+        <div className="min-w-0 sm:w-auto sm:min-w-[11rem]">
             <Select2
                 aria-label={label}
                 placeholder={label}
@@ -208,7 +208,7 @@ export default function Index({ leads, filters, statuses, totals }: Props) {
                 ) : (
                     <>
                         {/* Mobile: cards */}
-                        <ul className="grid gap-3 md:hidden">
+                        <ul className="grid grid-cols-1 gap-3 md:hidden">
                             {leads.data.map((l) => (
                                 <li key={l.id}>
                                     <Link

@@ -117,6 +117,10 @@
         .ok-msg{margin:0;padding:14px 16px;border-radius:10px;background:#DCFCE7;color:#065f46;font-weight:700}
         .err{color:#b91c1c;font-size:13px}.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
         .actions{max-width:860px;margin:16px auto;text-align:right}button{padding:10px 16px;border:0;border-radius:8px;background:var(--navy);color:#fff;cursor:pointer;font:inherit}
+        /* Layar ponsel (tidak memengaruhi cetak): margin dirapatkan agar isi punya ruang. */
+        @media screen and (max-width:600px){body{background:#fff}.sheet{margin:0;box-shadow:none}.cover{padding:40px 20px 32px}.cover .who{grid-template-columns:1fr;gap:16px}
+            .body{padding:8px 20px 40px}.draft{padding:10px 20px}.respond{padding:24px 20px 32px}.actions{margin:12px 20px}th,td{padding:8px 6px}}
+        @media screen and (max-width:360px){.cover,.body,.draft,.respond{padding-left:14px;padding-right:14px}table{font-size:12px}}
         @page{size:A4;margin:16mm 0 18mm;@bottom-right{content:"{{ $T['page'] }} " counter(page);font-size:10px;color:#6B7280;margin-right:16mm}}
         @media print{body{background:#fff}.sheet{margin:0;max-width:none;box-shadow:none}.actions,.respond{display:none}
             th,tr.total td,tr.group td,tr:nth-child(even) td,.lvl,.cover,.result,.quote,.draft{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

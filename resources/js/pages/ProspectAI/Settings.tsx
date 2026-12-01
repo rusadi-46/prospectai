@@ -272,7 +272,7 @@ function ExtrasCard({
         <Card title="Fitur pendukung">
             <ul className="space-y-3 text-sm">
                 <li className="flex items-start justify-between gap-3">
-                    <span>
+                    <span className="min-w-0 break-words">
                         <span className="block font-medium">
                             Skor kecepatan & screenshot (PageSpeed Insights)
                         </span>
@@ -683,53 +683,60 @@ export default function Settings({
     return (
         <>
             <Head title="Integrasi" />
-            <Page className="max-w-3xl">
+            <Page>
                 <PageHeader
                     eyebrow="Pengaturan"
                     title="Integrasi"
                     description="Profil AI yang aktif, sisa pemakaian, dan status layanan luar. API key diatur di .env server dan tidak pernah ditampilkan di sini."
                 />
-                <ProfilesCard
-                    routes={aiRoutes}
-                    cli={cliProfiles}
-                    usage={profileUsage}
-                    aiUsage={ai.usage}
-                />
-                <AiCard settings={ai.settings} usage={ai.usage} />
-                <CompanyCard company={company} />
-                <ExtrasCard extras={extras} />
-                <Card title="Layanan lain">
-                    <ul className="grid gap-2 sm:grid-cols-2">
-                        {Object.entries(integrations).map(([name, active]) => {
-                            const meta = OTHER[name];
+                {/* Layar lebar: AI di kiri; perusahaan dan layanan di kanan. */}
+                <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+                    <div className="flex min-w-0 flex-col gap-6">
+                        <ProfilesCard
+                            routes={aiRoutes}
+                            cli={cliProfiles}
+                            usage={profileUsage}
+                            aiUsage={ai.usage}
+                        />
+                        <AiCard settings={ai.settings} usage={ai.usage} />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-6">
+                        <CompanyCard company={company} />
+                        <ExtrasCard extras={extras} />
+                        <Card title="Layanan lain">
+                            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                                {Object.entries(integrations).map(([name, active]) => {
+                                    const meta = OTHER[name];
 
-                            return (
-                                <li
-                                    key={name}
-                                    className="flex items-start gap-3 rounded-lg border p-3"
-                                >
-                                    <span className="mt-0.5 text-muted-foreground">
-                                        {meta?.icon ?? (
-                                            <Bot className="size-4" />
-                                        )}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block text-sm font-medium">
-                                            {meta?.label ??
-                                                name.replace(/_/g, " ")}
-                                        </span>
-                                        <span className="block text-xs text-muted-foreground">
-                                            {meta?.desc}
-                                        </span>
-                                    </span>
-                                    <Pill ok={active}>
-                                        {active ? "Aktif" : "Belum diatur"}
-                                    </Pill>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </Card>
+                                    return (
+                                        <li
+                                            key={name}
+                                            className="flex items-start gap-3 rounded-lg border p-3"
+                                        >
+                                            <span className="mt-0.5 text-muted-foreground">
+                                                {meta?.icon ?? (
+                                                    <Bot className="size-4" />
+                                                )}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-sm font-medium">
+                                                    {meta?.label ??
+                                                        name.replace(/_/g, " ")}
+                                                </span>
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {meta?.desc}
+                                                </span>
+                                            </span>
+                                            <Pill ok={active}>
+                                                {active ? "Aktif" : "Belum diatur"}
+                                            </Pill>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </Card>
+                    </div>
+                </div>
             </Page>
         </>
     );

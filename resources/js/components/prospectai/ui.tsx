@@ -76,7 +76,7 @@ export function Card({
             )}
         >
             {(title || action) && (
-                <div className="flex items-baseline justify-between gap-2 px-5 pt-4 pb-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4 pb-1">
                     {title && (
                         <h2 className="text-[1.05rem] leading-tight font-semibold tracking-tight">
                             {title}
@@ -110,14 +110,23 @@ export function Stat({
     hint?: string;
     icon?: LucideIcon;
 }) {
+    // Nilai panjang (mis. rupiah) mengikuti lebar sel dan boleh pindah baris setelah "Rp", agar tidak menimpa sel sebelah.
+    const long = typeof value === 'string' && value.length > 9;
     return (
-        <div className="p-5">
+        <div className="@container min-w-0 p-5">
             <div className="eyebrow flex items-center justify-between">
                 <span>{label}</span>
                 {Icon && <Icon className="size-3.5 opacity-70" />}
             </div>
-            <div className="font-display mt-3 text-[2.1rem] leading-none tabular-nums">
-                {value}
+            <div
+                className={cn(
+                    'font-display mt-3 tabular-nums',
+                    long
+                        ? 'text-[min(2.1rem,14cqi)] leading-tight'
+                        : 'text-[2.1rem] leading-none',
+                )}
+            >
+                {long ? value.replace(/\u00a0/g, ' ') : value}
             </div>
             {hint && (
                 <div className="mt-2 text-xs text-muted-foreground">{hint}</div>
