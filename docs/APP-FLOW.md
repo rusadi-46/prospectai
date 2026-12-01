@@ -212,7 +212,10 @@ Pesan pendekatan marketing ke calon klien, satu per satu (halaman ini atau tombo
   Disimpan privat di `storage/app/private/wa-images`; gateway dan ekstensi mengunduhnya lewat tautan bertanda tangan
   `/api/wa-media/*` (berlaku 24 jam). Mode manual tidak bisa membawa gambar (unduh lalu lampirkan sendiri).
   Mode Gateway butuh **Body pesan bergambar** dan `APP_URL` yang bisa diakses gateway; tanpa itu pengiriman ditolak,
-  bukan dikirim sebagai teks saja. Setelah memperbarui aplikasi, unduh ulang ekstensi (versi 1.1.0).
+  bukan dikirim sebagai teks saja. Setelah memperbarui aplikasi, unduh ulang ekstensi (versi 1.3.0).
+- **Nomor tidak valid:** bila hasil pasti terakhir sebuah nomor adalah "tidak terdaftar", lead ditandai **Nomor tidak
+  valid** dan tidak bisa dikirimi. Tanda hilang bila nomor lead diganti atau pesan dikonfirmasi **Terkirim** di Riwayat.
+  Ekstensi hanya memvonis dari teks dialog WhatsApp; dialog lain dilaporkan belum terverifikasi.
 - **Nomor:** dari form audit gratis, tautan WhatsApp di website, lalu telepon lead (hanya seluler 08…/628…).
 - **Aturan kirim:** daftar **jangan hubungi**, masa jeda per nomor (bawaan 14 hari), batas harian otomatis (bawaan 30),
   jeda acak 60–150 detik, satu pesan per nomor dalam satu kiriman massal. Template perkenalan tidak dikirim ulang

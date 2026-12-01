@@ -30,7 +30,10 @@ import {
     rupiah,
     statusLabel,
 } from "@/components/prospectai/ui";
-import { WaSendDialog } from "@/components/prospectai/whatsapp";
+import {
+    WaInvalidBadge,
+    WaSendDialog,
+} from "@/components/prospectai/whatsapp";
 import type { WaTarget } from "@/components/prospectai/whatsapp";
 
 type Finding = {
@@ -103,7 +106,7 @@ type Props = {
     lead: Lead;
     recommendations: Rec[];
     statuses: string[];
-    whatsapp: Omit<WaTarget, "leadId" | "name"> | null;
+    whatsapp: (Omit<WaTarget, "leadId" | "name"> & { invalid: boolean }) | null;
     proposalAi: {
         mode: "ai" | "template";
         label: string;
@@ -178,6 +181,7 @@ export default function Show({
                                 .filter(Boolean)
                                 .join(" · ")}
                             <StatusPill status={lead.status} />
+                            {whatsapp?.invalid && <WaInvalidBadge />}
                         </span>
                     }
                     actions={

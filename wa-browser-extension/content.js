@@ -5,6 +5,9 @@
 
   const JOB_KEY = 'wa_prospectai_job';
   const ENABLED_KEY = 'wa_prospectai_enabled';
+  // Teks dialog yang berarti nomor tidak terdaftar (Indonesia dan Inggris). Dialog lain tidak boleh divonis.
+  const NO_WA_TEXT = /(url|tautan)[^.]{0,30}(invalid|tidak valid)|(isn['’]t|not) (registered )?on whatsapp|tidak (ada|terdaftar) di whatsapp|tidak menggunakan whatsapp/i;
+  const DIALOG_SELECTOR = '[role="dialog"], [data-animate-modal-popup="true"]';
   let enabled = false;
   let timer = null;
   let banner = null;
@@ -38,11 +41,16 @@
   // ---- elemen WhatsApp Web (bisa berubah saat WhatsApp memperbarui tampilannya) ----
   const loggedIn = () => Boolean($('#pane-side'));
   const composer = () => $('footer [contenteditable="true"]');
-  function sendButton() {
-    const icon = $('footer [data-icon="send"]');
-    return icon ? (icon.closest('button') || icon.closest('[role="button"]')) : null;
+  // Penanda tombol kirim berbeda antar versi dan bahasa WhatsApp Web; sebagian versi tidak memakai data-icon.
+  const SEND_MARKS = ['[aria-label="Send"]', '[aria-label="Kirim"]', '[data-icon="send"]', '[data-icon="wds-ic-send-filled"]'];
+  function findSendButton(roots) {
+    const found = document.querySelectorAll(roots.flatMap((root) => SEND_MARKS.map((mark) => root + ' ' + mark)).join(', '));
+    const mark = found[found.length - 1];
+    return mark ? (mark.closest('button') || mark.closest('[role="button"]')) : null;
   }
-  const hasDialog = () => Boolean($('[role="dialog"], [data-animate-modal-popup="true"]'));
+  const sendButton = () => findSendButton(['footer']);
+  const hasDialog = () => Boolean($(DIALOG_SELECTOR));
+  const dialogText = () => [...document.querySelectorAll(DIALOG_SELECTOR)].map((d) => d.textContent).join(' ').replace(/\s+/g, ' ').trim();
   const composerEmpty = () => { const c = composer(); return Boolean(c) && c.textContent.trim() === ''; };
 
   // ---- panel kecil ----
@@ -118,15 +126,32 @@
     location.href = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(res.job.phone) + '&text=' + encodeURIComponent(res.job.message);
   }
 
+  // Harus jauh di bawah 3 menit: setelah itu server menganggap pesan yang diambil tidak dilaporkan.
+  const CHAT_TIMEOUT_MS = 90000;
+
   async function waitForChat() {
     const t0 = Date.now();
-    while (Date.now() - t0 < 60000) {
+    for (;;) {
       if (composer() && sendButton()) { return 'ready'; }
-      // dialog tanpa kolom pesan setelah daftar chat termuat: nomor tidak terdaftar di WhatsApp
-      if (Date.now() - t0 > 10000 && loggedIn() && !composer() && hasDialog()) { return 'no_wa'; }
+      // vonis "nomor tidak valid" hanya dari isi dialog; dialog lain (mis. pemuatan chat) ditunggu
+      if (loggedIn() && !composer() && NO_WA_TEXT.test(dialogText())) { return 'no_wa'; }
+      // Batas waktu dicek setelah halaman diperiksa: di tab latar belakang, sleep bisa molor jauh melewati batas.
+      if (Date.now() - t0 >= CHAT_TIMEOUT_MS) { return 'timeout'; }
       await sleep(500);
     }
-    return 'timeout';
+  }
+
+  // Hanya nama elemen, tanpa nomor atau isi chat. Server membatasi pesan error 400 karakter.
+  function chatProblem() {
+    const names = (sel, attr) => [...document.querySelectorAll(sel)].map((e) => e.getAttribute(attr)).filter(Boolean).join(', ') || '-';
+    return [
+      'Chat tidak siap dalam ' + CHAT_TIMEOUT_MS / 1000 + ' detik.',
+      'Kolom pesan: ' + (composer() ? 'ada' : 'tidak ada'),
+      'tombol kirim: ' + (sendButton() ? 'ada' : 'tidak ada'),
+      'tab: ' + (document.hidden ? 'tersembunyi' : 'terlihat'),
+      'label tombol: ' + names('footer button, footer [role="button"]', 'aria-label'),
+      'ikon: ' + names('footer [data-icon]', 'data-icon'),
+    ].join('; ').slice(0, 400);
   }
 
   async function processJob(job) {
@@ -139,8 +164,10 @@
     setStatus('Menunggu chat ' + job.phone + ' terbuka…');
     const chat = await waitForChat();
     if (chat === 'no_wa') { await report(job, 'no_wa'); return; }
+    // teks dialog ikut dilaporkan agar bisa diperiksa dan pola NO_WA_TEXT dilengkapi
+    if (chat === 'timeout' && loggedIn() && !composer() && dialogText()) { await report(job, 'unknown', 'Dialog tidak dikenal: ' + dialogText().slice(0, 200)); return; }
     if (chat === 'timeout') {
-      await report(job, 'failed', loggedIn() ? 'Chat tidak terbuka dalam 60 detik.' : 'WhatsApp Web belum login.');
+      await report(job, 'failed', loggedIn() ? chatProblem() : 'WhatsApp Web belum login.');
       return;
     }
     if (composerEmpty()) { await report(job, 'failed', 'Kolom pesan kosong; teks tidak terisi dari tautan.'); return; }
@@ -193,8 +220,7 @@
     await sleep(800);
     if (caption.textContent.trim() === '') { await report(job, 'failed', 'Keterangan gambar tidak terisi.'); return; }
 
-    const icons = document.querySelectorAll('[role="dialog"] [data-icon="send"], [data-animate-modal-popup="true"] [data-icon="send"]');
-    const sendBtn = icons.length ? (icons[icons.length - 1].closest('button') || icons[icons.length - 1].closest('[role="button"]')) : null;
+    const sendBtn = findSendButton(['[role="dialog"]', '[data-animate-modal-popup="true"]']);
     if (!sendBtn) { await report(job, 'failed', 'Tombol kirim pada pratinjau gambar tidak ditemukan.'); return; }
 
     job.state = 'clicked';

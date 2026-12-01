@@ -47,7 +47,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
         cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
     },
     no_wa: {
-        label: 'Tidak ada WhatsApp',
+        label: 'Nomor tidak valid',
         cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
     },
     cancelled: { label: 'Dibatalkan', cls: 'bg-muted text-muted-foreground' },
@@ -67,6 +67,11 @@ export function WaStatusBadge({ status }: { status: string }) {
             {waStatusLabel(status)}
         </span>
     );
+}
+
+/** Ditampilkan di lead yang nomornya terbukti tidak terdaftar di WhatsApp. */
+export function WaInvalidBadge() {
+    return <WaStatusBadge status="no_wa" />;
 }
 
 export function WaTabs({
@@ -125,7 +130,7 @@ export function WaConfirmButtons({
                 Tidak terkirim
             </button>
             <button type="button" className={cls} onClick={() => mark('no_wa')}>
-                Tidak ada WhatsApp
+                Nomor tidak valid
             </button>
         </span>
     );
